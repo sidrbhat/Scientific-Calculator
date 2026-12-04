@@ -42,9 +42,9 @@ class CalculatorWindow(QMainWindow):
         self.setup_ui()
         self.apply_theme("Dark")
 
-    # ==========================================================
+    # ======================================================
     # UI SETUP
-    # ==========================================================
+    # ======================================================
 
     def setup_ui(self):
 
@@ -64,7 +64,7 @@ class CalculatorWindow(QMainWindow):
         """)
         main_layout.addWidget(title)
 
-        # TOP TOOLBAR
+        # TOOLBAR
 
         toolbar = QHBoxLayout()
 
@@ -79,12 +79,8 @@ class CalculatorWindow(QMainWindow):
 
         self.theme_combo = QComboBox()
         self.theme_combo.addItems([
-            "Dark",
-            "Light",
-            "Ocean",
-            "Purple",
-            "Green",
-            "Sunset",
+            "Dark", "Light", "Ocean",
+            "Purple", "Green", "Sunset"
         ])
         self.theme_combo.currentTextChanged.connect(
             self.apply_theme
@@ -113,7 +109,9 @@ class CalculatorWindow(QMainWindow):
 
         self.display = QLineEdit()
         self.display.setReadOnly(True)
-        self.display.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.display.setAlignment(
+            Qt.AlignmentFlag.AlignRight
+        )
         self.display.setText("0")
         self.display.setMinimumHeight(65)
         self.display.setStyleSheet("""
@@ -123,6 +121,7 @@ class CalculatorWindow(QMainWindow):
                 border-radius: 12px;
             }
         """)
+
         main_layout.addWidget(self.display)
 
         # HISTORY
@@ -162,11 +161,16 @@ class CalculatorWindow(QMainWindow):
 
         main_layout.addLayout(memory_layout)
 
-        # CALCULATOR BUTTONS
+        # ==================================================
+        # CALCULATOR KEYPAD
+        # ==================================================
 
         grid = QGridLayout()
+        grid.setSpacing(8)
 
         buttons = [
+
+            # Row 0
             [
                 ("C", self.clear),
                 ("⌫", self.backspace),
@@ -174,66 +178,85 @@ class CalculatorWindow(QMainWindow):
                 (")", lambda: self.add_text(")")),
                 ("÷", lambda: self.add_text("÷")),
             ],
+
+            # Row 1 - 7 8 9
             [
                 ("sin", lambda: self.add_function("sin(")),
                 ("cos", lambda: self.add_function("cos(")),
-                ("tan", lambda: self.add_function("tan(")),
                 ("7", lambda: self.add_text("7")),
                 ("8", lambda: self.add_text("8")),
+                ("9", lambda: self.add_text("9")),
             ],
+
+            # Row 2 - 4 5 6
             [
                 ("sin⁻¹", lambda: self.add_function("asin(")),
                 ("cos⁻¹", lambda: self.add_function("acos(")),
-                ("tan⁻¹", lambda: self.add_function("atan(")),
-                ("9", lambda: self.add_text("9")),
-                ("×", lambda: self.add_text("×")),
+                ("4", lambda: self.add_text("4")),
+                ("5", lambda: self.add_text("5")),
+                ("6", lambda: self.add_text("6")),
             ],
+
+            # Row 3 - 1 2 3
             [
                 ("sinh", lambda: self.add_function("sinh(")),
                 ("cosh", lambda: self.add_function("cosh(")),
-                ("tanh", lambda: self.add_function("tanh(")),
-                ("4", lambda: self.add_text("4")),
-                ("5", lambda: self.add_text("5")),
+                ("1", lambda: self.add_text("1")),
+                ("2", lambda: self.add_text("2")),
+                ("3", lambda: self.add_text("3")),
             ],
+
+            # Row 4 - 0
             [
                 ("log", lambda: self.add_function("log10(")),
                 ("ln", lambda: self.add_function("ln(")),
-                ("√", lambda: self.add_function("sqrt(")),
-                ("6", lambda: self.add_text("6")),
+                ("0", lambda: self.add_text("0")),
+                (".", lambda: self.add_text(".")),
+                ("×", lambda: self.add_text("×")),
+            ],
+
+            # Row 5
+            [
+                ("tan", lambda: self.add_function("tan(")),
+                ("tan⁻¹", lambda: self.add_function("atan(")),
+                ("x²", lambda: self.add_text("^2")),
+                ("xʸ", lambda: self.add_text("^")),
                 ("−", lambda: self.add_text("−")),
             ],
+
+            # Row 6
             [
-                ("π", lambda: self.add_text("π")),
-                ("e", lambda: self.add_text("e")),
-                ("x²", lambda: self.add_text("^2")),
-                ("1", lambda: self.add_text("1")),
-                ("2", lambda: self.add_text("2")),
-            ],
-            [
-                ("xʸ", lambda: self.add_text("^")),
+                ("tanh", lambda: self.add_function("tanh(")),
+                ("√", lambda: self.add_function("sqrt(")),
                 ("eˣ", lambda: self.add_function("exp(")),
                 ("10ˣ", lambda: self.add_function("10^(")),
-                ("3", lambda: self.add_text("3")),
                 ("+", lambda: self.add_text("+")),
             ],
+
+            # Row 7
             [
                 ("abs", lambda: self.add_function("abs(")),
                 ("floor", lambda: self.add_function("floor(")),
                 ("ceil", lambda: self.add_function("ceil(")),
-                ("0", lambda: self.add_text("0")),
-                (".", lambda: self.add_text(".")),
+                ("π", lambda: self.add_text("π")),
+                ("e", lambda: self.add_text("e")),
             ],
         ]
 
         for row, button_row in enumerate(buttons):
-            for column, (text, function) in enumerate(button_row):
 
-                button = QPushButton(text)
+            for column, (button_text, function) in enumerate(
+                button_row
+            ):
+
+                button = QPushButton(button_text)
                 button.setMinimumHeight(52)
                 button.setMinimumWidth(100)
                 button.clicked.connect(function)
 
                 grid.addWidget(button, row, column)
+
+        # EQUAL BUTTON
 
         equal_button = QPushButton("=")
         equal_button.setMinimumHeight(52)
@@ -245,9 +268,9 @@ class CalculatorWindow(QMainWindow):
 
         self.display.returnPressed.connect(self.calculate)
 
-    # ==========================================================
+    # ======================================================
     # CALCULATOR FUNCTIONS
-    # ==========================================================
+    # ======================================================
 
     def add_text(self, text):
 
@@ -287,7 +310,10 @@ class CalculatorWindow(QMainWindow):
             return
 
         try:
+
             result = self.engine.calculate(expression)
+
+            result = str(result)
 
             self.history.append(
                 f"{expression} = {result}"
@@ -297,25 +323,26 @@ class CalculatorWindow(QMainWindow):
                 f"{expression} = {result}"
             )
 
-            self.display.setText(str(result))
+            self.display.setText(result)
 
         except Exception as exc:
+
             QMessageBox.warning(
                 self,
                 "Calculation Error",
                 str(exc)
             )
 
-    # ==========================================================
+    # ======================================================
     # ANGLE MODE
-    # ==========================================================
+    # ======================================================
 
     def change_angle_mode(self, mode):
         self.engine.set_angle_mode(mode)
 
-    # ==========================================================
+    # ======================================================
     # MEMORY
-    # ==========================================================
+    # ======================================================
 
     def get_numeric_display(self):
 
@@ -339,53 +366,52 @@ class CalculatorWindow(QMainWindow):
     def memory_store(self):
         self.memory = self.get_numeric_display()
 
-    # ==========================================================
-    # OPEN CHILD WINDOWS
-    # ==========================================================
-
-    def show_child_window(self, window):
-
-        window.setWindowFlags(
-            Qt.WindowType.Window
-        )
-
-        window.setWindowModality(
-            Qt.WindowModality.NonModal
-        )
-
-        window.show()
-        window.raise_()
-        window.activateWindow()
+    # ======================================================
+    # GRAPH
+    # ======================================================
 
     def open_graph(self):
 
         self.graph_window = GraphWindow(self)
-        self.show_child_window(self.graph_window)
+        self.graph_window.show()
+        self.graph_window.raise_()
+        self.graph_window.activateWindow()
+
+    # ======================================================
+    # COMPLEX / PHASOR
+    # ======================================================
 
     def open_complex(self):
 
         self.complex_window = ComplexWindow(self)
-        self.show_child_window(self.complex_window)
+        self.complex_window.show()
+        self.complex_window.raise_()
+        self.complex_window.activateWindow()
+
+    # ======================================================
+    # CALCULUS
+    # ======================================================
 
     def open_calculus(self):
 
         self.calculus_window = CalculusWindow(self)
-        self.show_child_window(self.calculus_window)
+        self.calculus_window.show()
+        self.calculus_window.raise_()
+        self.calculus_window.activateWindow()
 
-    # ==========================================================
+    # ======================================================
     # THEMES
-    # ==========================================================
+    # ======================================================
 
     def apply_theme(self, theme):
 
-        if theme == "Dark":
+        themes = {
 
-            self.setStyleSheet("""
+            "Dark": """
                 QWidget {
                     background-color: #181824;
                     color: #ffffff;
                 }
-
                 QPushButton {
                     background-color: #29293d;
                     color: white;
@@ -394,11 +420,9 @@ class CalculatorWindow(QMainWindow):
                     padding: 8px;
                     font-size: 14px;
                 }
-
                 QPushButton:hover {
                     background-color: #3a3a55;
                 }
-
                 QLineEdit, QComboBox {
                     background-color: #242436;
                     color: white;
@@ -406,16 +430,13 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 8px;
                     padding: 6px;
                 }
-            """)
+            """,
 
-        elif theme == "Light":
-
-            self.setStyleSheet("""
+            "Light": """
                 QWidget {
                     background-color: #f4f4f4;
                     color: #111111;
                 }
-
                 QPushButton {
                     background-color: #ffffff;
                     color: #111111;
@@ -424,11 +445,9 @@ class CalculatorWindow(QMainWindow):
                     padding: 8px;
                     font-size: 14px;
                 }
-
                 QPushButton:hover {
                     background-color: #e5e5e5;
                 }
-
                 QLineEdit, QComboBox {
                     background-color: white;
                     color: #111111;
@@ -436,16 +455,13 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 8px;
                     padding: 6px;
                 }
-            """)
+            """,
 
-        elif theme == "Ocean":
-
-            self.setStyleSheet("""
+            "Ocean": """
                 QWidget {
                     background-color: #071e2d;
                     color: #e6f7ff;
                 }
-
                 QPushButton {
                     background-color: #0d405c;
                     color: #e6f7ff;
@@ -453,11 +469,9 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 10px;
                     padding: 8px;
                 }
-
                 QPushButton:hover {
                     background-color: #155b7c;
                 }
-
                 QLineEdit, QComboBox {
                     background-color: #0b2f43;
                     color: #e6f7ff;
@@ -465,16 +479,13 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 8px;
                     padding: 6px;
                 }
-            """)
+            """,
 
-        elif theme == "Purple":
-
-            self.setStyleSheet("""
+            "Purple": """
                 QWidget {
                     background-color: #21152e;
                     color: #f8edff;
                 }
-
                 QPushButton {
                     background-color: #4b2670;
                     color: #ffffff;
@@ -482,11 +493,9 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 10px;
                     padding: 8px;
                 }
-
                 QPushButton:hover {
                     background-color: #613494;
                 }
-
                 QLineEdit, QComboBox {
                     background-color: #321d45;
                     color: #ffffff;
@@ -494,16 +503,13 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 8px;
                     padding: 6px;
                 }
-            """)
+            """,
 
-        elif theme == "Green":
-
-            self.setStyleSheet("""
+            "Green": """
                 QWidget {
                     background-color: #102217;
                     color: #edfff2;
                 }
-
                 QPushButton {
                     background-color: #214d31;
                     color: #edfff2;
@@ -511,11 +517,9 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 10px;
                     padding: 8px;
                 }
-
                 QPushButton:hover {
                     background-color: #2d6841;
                 }
-
                 QLineEdit, QComboBox {
                     background-color: #183522;
                     color: #edfff2;
@@ -523,16 +527,13 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 8px;
                     padding: 6px;
                 }
-            """)
+            """,
 
-        elif theme == "Sunset":
-
-            self.setStyleSheet("""
+            "Sunset": """
                 QWidget {
                     background-color: #2b1714;
                     color: #fff4ef;
                 }
-
                 QPushButton {
                     background-color: #71352c;
                     color: #fff4ef;
@@ -540,11 +541,9 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 10px;
                     padding: 8px;
                 }
-
                 QPushButton:hover {
                     background-color: #914438;
                 }
-
                 QLineEdit, QComboBox {
                     background-color: #40201b;
                     color: #fff4ef;
@@ -552,7 +551,11 @@ class CalculatorWindow(QMainWindow):
                     border-radius: 8px;
                     padding: 6px;
                 }
-            """)
+            """,
+        }
+
+        if theme in themes:
+            self.setStyleSheet(themes[theme])
 
 
 if __name__ == "__main__":
