@@ -1,0 +1,2346 @@
+﻿
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\core\calculator_engine.py
+
+import re
+import sympy as sp
+
+from sympy.parsing.sympy_parser import (
+    parse_expr,
+    standard_transformations,
+    implicit_multiplication_application,
+    convert_xor,
+    factorial_notation,
+)
+
+
+class CalculatorEngine:
+    """Scientific calculator mathematical engine."""
+
+    def __init__(self):
+        self.angle_mode = "DEG"
+
+        self.transformations = (
+            standard_transformations
+            + (
+                factorial_notation,
+                implicit_multiplication_application,
+                convert_xor,
+            )
+        )
+
+    # ---------------------------------------------------------
+    # MAIN CALCULATION
+    # ---------------------------------------------------------
+
+    def calculate(self, expression: str) -> str:
+        if not expression or not expression.strip():
+            return ""
+
+        try:
+            prepared = self.prepare_expression(expression)
+
+            result = parse_expr(
+                prepared,
+                local_dict=self.get_local_dict(),
+                transformations=self.transformations,
+                evaluate=True,
+            )
+
+            # Explicitly detect SymPy's infinity / undefined results
+            if result in (
+                sp.zoo,
+                sp.oo,
+                -sp.oo,
+                sp.nan,
+            ):
+                return "Error: Invalid result"
+
+            return self.format_result(result)
+
+        except ZeroDivisionError:
+            return "Error: Division by zero"
+
+        except ValueError as error:
+            return f"Error: {error}"
+
+        except Exception as error:
+            error_text = str(error).lower()
+
+            if "division by zero" in error_text:
+                return "Error: Division by zero"
+
+            return "Error: Invalid expression"
+
+    # ---------------------------------------------------------
+    # PREPARE EXPRESSION
+    # ---------------------------------------------------------
+
+    def prepare_expression(self, expression: str) -> str:
+        expression = expression.strip()
+
+        replacements = {
+            "Ã—": "*",
+            "Ã·": "/",
+            "âˆ’": "-",
+            "Ï€": "pi",
+            "âˆš": "sqrt",
+            "xÂ²": "**2",
+            "xÊ¸": "**",
+            "sinâ»Â¹": "asin",
+            "cosâ»Â¹": "acos",
+            "tanâ»Â¹": "atan",
+            "eË£": "exp",
+            "10Ë£": "pow10",
+        }
+
+        for old, new in replacements.items():
+            expression = expression.replace(old, new)
+
+        expression = self.convert_percentages(expression)
+        expression = self.convert_angle_functions(expression)
+
+        return expression
+
+    # ---------------------------------------------------------
+    # PERCENTAGE
+    # ---------------------------------------------------------
+
+    @staticmethod
+    def convert_percentages(expression: str) -> str:
+        return re.sub(
+            r"(\d+(?:\.\d+)?)%",
+            r"(\1/100)",
+            expression,
+        )
+
+    # ---------------------------------------------------------
+    # ANGLE MODE
+    # ---------------------------------------------------------
+
+    def convert_angle_functions(self, expression: str) -> str:
+
+        # In RAD mode, use normal SymPy trig functions.
+        if self.angle_mode == "RAD":
+            return expression
+
+        functions = {
+            "sin": "sind",
+            "cos": "cosd",
+            "tan": "tand",
+            "asin": "asind",
+            "acos": "acosd",
+            "atan": "atand",
+        }
+
+        for old, new in functions.items():
+            pattern = rf"\b{old}\s*\("
+            expression = re.sub(
+                pattern,
+                f"{new}(",
+                expression,
+            )
+
+        return expression
+
+    # ---------------------------------------------------------
+    # SYMPY FUNCTIONS
+    # ---------------------------------------------------------
+
+    def get_local_dict(self):
+
+        return {
+            # Constants
+            "pi": sp.pi,
+            "e": sp.E,
+
+            # Basic mathematics
+            "sqrt": sp.sqrt,
+            "abs": sp.Abs,
+
+            # Logarithms
+            "log": sp.log,
+            "ln": sp.log,
+            "log10": lambda x: sp.log(x, 10),
+
+            # Exponential
+            "exp": sp.exp,
+            "pow10": lambda x: 10 ** x,
+
+            # Trigonometry
+            "sin": sp.sin,
+            "cos": sp.cos,
+            "tan": sp.tan,
+
+            # Inverse trigonometry
+            "asin": sp.asin,
+            "acos": sp.acos,
+            "atan": sp.atan,
+
+            # Degree trigonometry
+            "sind": lambda x: sp.sin(sp.pi * x / 180),
+            "cosd": lambda x: sp.cos(sp.pi * x / 180),
+            "tand": lambda x: sp.tan(sp.pi * x / 180),
+
+            # Degree inverse trigonometry
+            "asind": lambda x: 180 * sp.asin(x) / sp.pi,
+            "acosd": lambda x: 180 * sp.acos(x) / sp.pi,
+            "atand": lambda x: 180 * sp.atan(x) / sp.pi,
+
+            # Hyperbolic functions
+            "sinh": sp.sinh,
+            "cosh": sp.cosh,
+            "tanh": sp.tanh,
+
+            # Inverse hyperbolic
+            "asinh": sp.asinh,
+            "acosh": sp.acosh,
+            "atanh": sp.atanh,
+
+            # Rounding
+            "floor": sp.floor,
+            "ceil": sp.ceiling,
+
+            # Factorial
+            "factorial": sp.factorial,
+        }
+
+    # ---------------------------------------------------------
+    # RESULT FORMATTING
+    # ---------------------------------------------------------
+
+    @staticmethod
+    def format_result(result):
+
+        # Exact integers
+        if result.is_Integer:
+            return str(result)
+
+        # Exact rational numbers
+        #
+        # Calculator-style output is more useful as a decimal.
+        # For example:
+        #
+        #     50%      -> 0.5
+        #     sin(30)  -> 0.5
+        #     cos(60)  -> 0.5
+        #
+        if result.is_Rational:
+
+            numerator = float(result.p)
+            denominator = float(result.q)
+
+            value = numerator / denominator
+
+            if abs(value) < 1e-12:
+                return "0"
+
+            if value.is_integer():
+                return str(int(value))
+
+            return f"{value:.12g}"
+
+        # Symbolic expression
+        if not result.is_number:
+            return str(result)
+
+        try:
+
+            numeric = sp.N(result, 12)
+
+            if numeric.is_real:
+
+                value = float(numeric)
+
+                if abs(value) < 1e-12:
+                    return "0"
+
+                if value.is_integer():
+                    return str(int(value))
+
+                return f"{value:.12g}"
+
+            return str(numeric)
+
+        except Exception:
+            return str(result)
+
+    # ---------------------------------------------------------
+    # ANGLE MODE CONTROLS
+    # ---------------------------------------------------------
+
+    def set_angle_mode(self, mode):
+
+        mode = mode.upper()
+
+        if mode not in ("DEG", "RAD"):
+            raise ValueError(
+                "Angle mode must be DEG or RAD"
+            )
+
+        self.angle_mode = mode
+
+    def toggle_angle_mode(self):
+
+        self.angle_mode = (
+            "RAD"
+            if self.angle_mode == "DEG"
+            else "DEG"
+        )
+
+        return self.angle_mode
+
+    def get_angle_mode(self):
+        return self.angle_mode
+    
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\gui\calculus_window.py
+
+from PySide6.QtWidgets import (
+    QDialog,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QComboBox,
+    QMessageBox,
+)
+
+from PySide6.QtCore import Qt
+
+from src.mathematics.calculus_engine import CalculusEngine
+
+
+class CalculusWindow(QDialog):
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+        self.engine = CalculusEngine()
+
+        self.setWindowTitle("Calculus - Integration & Differentiation")
+        self.setMinimumSize(650, 520)
+
+        self.setStyleSheet("""
+            QDialog {
+                background-color: #171827;
+                color: white;
+            }
+
+            QLabel {
+                color: white;
+                font-size: 14px;
+            }
+
+            QLineEdit, QComboBox {
+                background-color: #292b40;
+                color: white;
+                padding: 12px;
+                border: 1px solid #555a80;
+                border-radius: 8px;
+                font-size: 14px;
+            }
+
+            QPushButton {
+                background-color: #7657e8;
+                color: white;
+                padding: 12px;
+                border-radius: 8px;
+                font-size: 14px;
+                font-weight: bold;
+            }
+
+            QPushButton:hover {
+                background-color: #9279f5;
+            }
+        """)
+
+        self.create_ui()
+
+    def create_ui(self):
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(15)
+
+        title = QLabel("CALCULUS TOOLKIT")
+        title.setAlignment(Qt.AlignCenter)
+        title.setStyleSheet(
+            "font-size: 25px; font-weight: bold; color: #a995ff;"
+        )
+
+        layout.addWidget(title)
+
+        description = QLabel(
+            "Differentiate, integrate and calculate limits."
+        )
+        description.setAlignment(Qt.AlignCenter)
+
+        layout.addWidget(description)
+
+        layout.addWidget(QLabel("Choose operation"))
+
+        self.operation = QComboBox()
+
+        self.operation.addItems([
+            "Differentiation",
+            "Second Derivative",
+            "Integration",
+            "Definite Integration",
+            "Limit",
+            "Partial Differentiation",
+        ])
+
+        self.operation.currentTextChanged.connect(
+            self.update_fields
+        )
+
+        layout.addWidget(self.operation)
+
+        layout.addWidget(QLabel("Enter expression"))
+
+        self.expression = QLineEdit()
+        self.expression.setPlaceholderText(
+            "Example: x^3 + 2*x^2 + 5"
+        )
+
+        layout.addWidget(self.expression)
+
+        layout.addWidget(QLabel("Variable"))
+
+        self.variable = QLineEdit("x")
+        layout.addWidget(self.variable)
+
+        self.point_label = QLabel("Limit point")
+        self.point = QLineEdit("0")
+
+        layout.addWidget(self.point_label)
+        layout.addWidget(self.point)
+
+        self.lower_label = QLabel("Lower limit")
+        self.lower = QLineEdit("0")
+
+        self.upper_label = QLabel("Upper limit")
+        self.upper = QLineEdit("2")
+
+        layout.addWidget(self.lower_label)
+        layout.addWidget(self.lower)
+
+        layout.addWidget(self.upper_label)
+        layout.addWidget(self.upper)
+
+        self.calculate_button = QPushButton("CALCULATE")
+        self.calculate_button.clicked.connect(self.calculate)
+
+        layout.addWidget(self.calculate_button)
+
+        layout.addWidget(QLabel("RESULT"))
+
+        self.result = QLineEdit()
+        self.result.setReadOnly(True)
+        self.result.setMinimumHeight(55)
+        self.result.setStyleSheet("""
+            QLineEdit {
+                background-color: #22243a;
+                color: #8df5bd;
+                font-size: 18px;
+                font-weight: bold;
+            }
+        """)
+
+        layout.addWidget(self.result)
+
+        self.update_fields()
+
+    def update_fields(self):
+
+        operation = self.operation.currentText()
+
+        is_limit = operation == "Limit"
+        is_definite = operation == "Definite Integration"
+
+        self.point_label.setVisible(is_limit)
+        self.point.setVisible(is_limit)
+
+        self.lower_label.setVisible(is_definite)
+        self.lower.setVisible(is_definite)
+
+        self.upper_label.setVisible(is_definite)
+        self.upper.setVisible(is_definite)
+
+    def calculate(self):
+
+        expression = self.expression.text().strip()
+        variable = self.variable.text().strip()
+
+        if not expression or not variable:
+            QMessageBox.warning(
+                self,
+                "Missing input",
+                "Please enter an expression and variable.",
+            )
+            return
+
+        try:
+
+            operation = self.operation.currentText()
+
+            if operation == "Differentiation":
+                answer = self.engine.differentiate(
+                    expression, variable, 1
+                )
+
+            elif operation == "Second Derivative":
+                answer = self.engine.differentiate(
+                    expression, variable, 2
+                )
+
+            elif operation == "Integration":
+                answer = self.engine.integrate(
+                    expression, variable
+                )
+
+            elif operation == "Definite Integration":
+                answer = self.engine.integrate(
+                    expression,
+                    variable,
+                    self.lower.text(),
+                    self.upper.text(),
+                )
+
+            elif operation == "Limit":
+                answer = self.engine.calculate_limit(
+                    expression,
+                    variable,
+                    self.point.text(),
+                )
+
+            elif operation == "Partial Differentiation":
+                answer = self.engine.partial_differentiate(
+                    expression,
+                    variable,
+                )
+
+            else:
+                answer = "Unknown operation"
+
+            self.result.setText(answer)
+
+        except Exception as error:
+            QMessageBox.warning(
+                self,
+                "Calculation error",
+                str(error),
+            )
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\gui\complex_window.py
+
+from PySide6.QtWidgets import (
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QMessageBox,
+    QFrame,
+)
+
+from matplotlib.backends.backend_qtagg import (
+    FigureCanvasQTAgg as FigureCanvas,
+)
+
+from matplotlib.figure import Figure
+
+from src.mathematics.complex_numbers import (
+    ComplexNumberEngine,
+)
+
+
+class ComplexWindow(QWidget):
+    """Interactive complex-number and phasor diagram window."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+        self.setWindowTitle(
+            "Complex Numbers & Phasor Diagram"
+        )
+
+        self.resize(1100, 750)
+
+        self.engine = ComplexNumberEngine()
+
+        self.setup_ui()
+
+    def setup_ui(self):
+
+        main_layout = QVBoxLayout(self)
+
+        # =========================================================
+        # TITLE
+        # =========================================================
+
+        title = QLabel(
+            "ðŸ§­ Complex Numbers & Phasor Diagram"
+        )
+
+        title.setStyleSheet("""
+            QLabel {
+                font-size: 24px;
+                font-weight: bold;
+                padding: 8px;
+            }
+        """)
+
+        main_layout.addWidget(title)
+
+        # =========================================================
+        # INPUT
+        # =========================================================
+
+        input_layout = QHBoxLayout()
+
+        input_layout.addWidget(
+            QLabel("z =")
+        )
+
+        self.expression_input = QLineEdit()
+
+        self.expression_input.setPlaceholderText(
+            "Enter a complex number, e.g. 3 + 4i"
+        )
+
+        self.expression_input.setText(
+            "3 + 4i"
+        )
+
+        input_layout.addWidget(
+            self.expression_input
+        )
+
+        self.calculate_button = QPushButton(
+            "Calculate"
+        )
+
+        self.calculate_button.clicked.connect(
+            self.calculate
+        )
+
+        input_layout.addWidget(
+            self.calculate_button
+        )
+
+        main_layout.addLayout(
+            input_layout
+        )
+
+        # =========================================================
+        # INFORMATION CARDS
+        # =========================================================
+
+        info_layout = QHBoxLayout()
+
+        self.rectangular_label = QLabel(
+            "Rectangular: â€”"
+        )
+
+        self.magnitude_label = QLabel(
+            "Magnitude: â€”"
+        )
+
+        self.phase_label = QLabel(
+            "Phase: â€”"
+        )
+
+        self.polar_label = QLabel(
+            "Polar: â€”"
+        )
+
+        labels = [
+            self.rectangular_label,
+            self.magnitude_label,
+            self.phase_label,
+            self.polar_label,
+        ]
+
+        for label in labels:
+
+            label.setFrameStyle(
+                QFrame.Shape.StyledPanel
+            )
+
+            label.setMinimumHeight(45)
+
+            label.setStyleSheet("""
+                QLabel {
+                    font-size: 15px;
+                    padding: 8px;
+                }
+            """)
+
+            info_layout.addWidget(
+                label
+            )
+
+        main_layout.addLayout(
+            info_layout
+        )
+
+        # =========================================================
+        # MATPLOTLIB FIGURE
+        # =========================================================
+
+        self.figure = Figure()
+
+        self.canvas = FigureCanvas(
+            self.figure
+        )
+
+        main_layout.addWidget(
+            self.canvas
+        )
+
+        # Initial calculation
+        self.calculate()
+
+    # =============================================================
+    # CALCULATE
+    # =============================================================
+
+    def calculate(self):
+
+        expression = (
+            self.expression_input.text().strip()
+        )
+
+        if not expression:
+            return
+
+        try:
+
+            details = (
+                self.engine.get_details(
+                    expression
+                )
+            )
+
+            real = float(
+                details["real"]
+            )
+
+            imaginary = float(
+                details["imaginary"]
+            )
+
+            magnitude = float(
+                details["magnitude"]
+            )
+
+            phase = float(
+                details["phase_degrees"]
+            )
+
+            rectangular = (
+                self.engine.format_complex(
+                    expression
+                )
+            )
+
+            polar = (
+                self.engine.format_polar(
+                    expression
+                )
+            )
+
+            self.rectangular_label.setText(
+                f"Rectangular: {rectangular}"
+            )
+
+            self.magnitude_label.setText(
+                f"Magnitude: {magnitude:.6g}"
+            )
+
+            self.phase_label.setText(
+                f"Phase: {phase:.6g}Â°"
+            )
+
+            self.polar_label.setText(
+                f"Polar: {polar}"
+            )
+
+            self.plot_phasor(
+                real,
+                imaginary,
+                magnitude,
+                phase,
+            )
+
+        except Exception as exc:
+
+            QMessageBox.warning(
+                self,
+                "Complex Number Error",
+                (
+                    "Unable to process this expression.\n\n"
+                    f"{exc}"
+                ),
+            )
+
+    # =============================================================
+    # PLOT PHASOR
+    # =============================================================
+
+    def plot_phasor(
+        self,
+        real,
+        imaginary,
+        magnitude,
+        phase,
+    ):
+
+        self.figure.clear()
+
+        ax = self.figure.add_subplot(
+            111
+        )
+
+        # Determine graph size.
+        max_value = max(
+            abs(real),
+            abs(imaginary),
+            magnitude,
+            1,
+        )
+
+        limit = max_value * 1.25
+
+        # ---------------------------------------------------------
+        # Axes
+        # ---------------------------------------------------------
+
+        ax.axhline(
+            0,
+            linewidth=1,
+        )
+
+        ax.axvline(
+            0,
+            linewidth=1,
+        )
+
+        # ---------------------------------------------------------
+        # Phasor vector
+        # ---------------------------------------------------------
+
+        ax.quiver(
+            0,
+            0,
+            real,
+            imaginary,
+            angles="xy",
+            scale_units="xy",
+            scale=1,
+            width=0.006,
+        )
+
+        # ---------------------------------------------------------
+        # Endpoint
+        # ---------------------------------------------------------
+
+        ax.scatter(
+            [real],
+            [imaginary],
+            s=80,
+        )
+
+        # ---------------------------------------------------------
+        # Projection lines
+        # ---------------------------------------------------------
+
+        ax.plot(
+            [real, real],
+            [0, imaginary],
+            linestyle="--",
+            linewidth=1,
+        )
+
+        ax.plot(
+            [0, real],
+            [imaginary, imaginary],
+            linestyle="--",
+            linewidth=1,
+        )
+
+        # ---------------------------------------------------------
+        # Vector label
+        # ---------------------------------------------------------
+
+        if imaginary >= 0:
+
+            z_text = (
+                f"z = {real:g} + "
+                f"{imaginary:g}i"
+            )
+
+        else:
+
+            z_text = (
+                f"z = {real:g} - "
+                f"{abs(imaginary):g}i"
+            )
+
+        ax.text(
+            real,
+            imaginary,
+            f"  {z_text}",
+            fontsize=11,
+        )
+
+        # ---------------------------------------------------------
+        # Magnitude label
+        # ---------------------------------------------------------
+
+        ax.text(
+            real / 2,
+            imaginary / 2,
+            f"|z| = {magnitude:.3g}",
+            fontsize=10,
+        )
+
+        # ---------------------------------------------------------
+        # Graph limits
+        # ---------------------------------------------------------
+
+        ax.set_xlim(
+            -limit,
+            limit,
+        )
+
+        ax.set_ylim(
+            -limit,
+            limit,
+        )
+
+        ax.set_aspect(
+            "equal",
+            adjustable="box",
+        )
+
+        # ---------------------------------------------------------
+        # Labels
+        # ---------------------------------------------------------
+
+        ax.set_xlabel(
+            "Real"
+        )
+
+        ax.set_ylabel(
+            "Imaginary"
+        )
+
+        ax.set_title(
+            "Argand Plane â€” "
+            f"|z| = {magnitude:.4g}, "
+            f"âˆ  {phase:.4g}Â°"
+        )
+
+        ax.grid(
+            True,
+            alpha=0.3,
+        )
+
+        self.figure.tight_layout()
+
+        self.canvas.draw()
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\gui\graph_window.py
+
+from PySide6.QtWidgets import (
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QGridLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QDoubleSpinBox,
+    QMessageBox,
+)
+
+from matplotlib.backends.backend_qtagg import (
+    FigureCanvasQTAgg as FigureCanvas,
+)
+
+from matplotlib.figure import Figure
+
+from src.mathematics.graphing import GraphEngine
+
+
+class GraphWindow(QWidget):
+    """Window used for 2D mathematical function graphing."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+        self.setWindowTitle("Function Graphing")
+        self.resize(1200, 800)
+
+        self.engine = GraphEngine()
+
+        self.setup_ui()
+
+    def setup_ui(self):
+        main_layout = QVBoxLayout(self)
+
+        # ---------------------------------------------------------
+        # Title
+        # ---------------------------------------------------------
+
+        title = QLabel("ðŸ“ˆ Function Graphing")
+        title.setStyleSheet("""
+            QLabel {
+                font-size: 26px;
+                font-weight: bold;
+                padding: 5px;
+            }
+        """)
+
+        main_layout.addWidget(title)
+
+        # ---------------------------------------------------------
+        # Expression row
+        # ---------------------------------------------------------
+
+        expression_layout = QHBoxLayout()
+
+        expression_label = QLabel("y =")
+
+        self.expression_input = QLineEdit()
+        self.expression_input.setText("sin(x)")
+        self.expression_input.setPlaceholderText(
+            "Enter a function, e.g. sin(x), x^2, cos(x)"
+        )
+
+        self.plot_button = QPushButton("ðŸ“ˆ Plot")
+        self.plot_button.clicked.connect(self.plot_graph)
+
+        expression_layout.addWidget(expression_label)
+        expression_layout.addWidget(self.expression_input)
+        expression_layout.addWidget(self.plot_button)
+
+        main_layout.addLayout(expression_layout)
+
+        # ---------------------------------------------------------
+        # Quick Insert
+        # ---------------------------------------------------------
+
+        quick_label = QLabel("Quick Insert")
+        quick_label.setStyleSheet("""
+            QLabel {
+                font-size: 18px;
+                font-weight: bold;
+            }
+        """)
+
+        main_layout.addWidget(quick_label)
+
+        keypad = QGridLayout()
+
+        buttons = [
+            ("x", 0, 0),
+            ("+", 0, 1),
+            ("âˆ’", 0, 2),
+            ("Ã—", 0, 3),
+            ("Ã·", 0, 4),
+
+            ("(", 1, 0),
+            (")", 1, 1),
+            ("^", 1, 2),
+            ("âˆš", 1, 3),
+            ("Ï€", 1, 4),
+
+            ("sin(x)", 2, 0),
+            ("cos(x)", 2, 1),
+            ("tan(x)", 2, 2),
+            ("log(x)", 2, 3),
+            ("ln(x)", 2, 4),
+
+            ("e^x", 3, 0),
+            ("|x|", 3, 1),
+            ("asin(x)", 3, 2),
+            ("acos(x)", 3, 3),
+            ("atan(x)", 3, 4),
+
+            ("Clear", 4, 0, 5),
+        ]
+
+        for item in buttons:
+
+            if len(item) == 3:
+                text, row, column = item
+                button = QPushButton(text)
+
+                button.clicked.connect(
+                    lambda checked=False, value=text:
+                    self.quick_insert(value)
+                )
+
+                keypad.addWidget(button, row, column)
+
+            else:
+                text, row, column, colspan = item
+
+                button = QPushButton(text)
+
+                button.clicked.connect(self.clear_expression)
+
+                keypad.addWidget(
+                    button,
+                    row,
+                    column,
+                    1,
+                    colspan,
+                )
+
+        main_layout.addLayout(keypad)
+
+        # ---------------------------------------------------------
+        # Range controls
+        # ---------------------------------------------------------
+
+        range_layout = QHBoxLayout()
+
+        range_layout.addWidget(QLabel("X min:"))
+
+        self.x_min_input = QDoubleSpinBox()
+        self.x_min_input.setRange(-100000, 100000)
+        self.x_min_input.setValue(-10)
+        self.x_min_input.setDecimals(2)
+
+        range_layout.addWidget(self.x_min_input)
+
+        range_layout.addWidget(QLabel("X max:"))
+
+        self.x_max_input = QDoubleSpinBox()
+        self.x_max_input.setRange(-100000, 100000)
+        self.x_max_input.setValue(10)
+        self.x_max_input.setDecimals(2)
+
+        range_layout.addWidget(self.x_max_input)
+
+        main_layout.addLayout(range_layout)
+
+        # ---------------------------------------------------------
+        # Matplotlib figure
+        # ---------------------------------------------------------
+
+        self.figure = Figure()
+
+        self.canvas = FigureCanvas(self.figure)
+
+        main_layout.addWidget(self.canvas)
+
+        self.plot_graph()
+
+    # -------------------------------------------------------------
+    # Quick insert
+    # -------------------------------------------------------------
+
+    def quick_insert(self, value):
+        replacements = {
+            "âˆ’": "-",
+            "Ã—": "*",
+            "Ã·": "/",
+            "^": "**",
+            "âˆš": "sqrt(",
+            "Ï€": "pi",
+            "e^x": "exp(x)",
+            "|x|": "abs(x)",
+        }
+
+        value = replacements.get(value, value)
+
+        self.expression_input.insert(value)
+
+        self.expression_input.setFocus()
+
+    # -------------------------------------------------------------
+    # Clear
+    # -------------------------------------------------------------
+
+    def clear_expression(self):
+        self.expression_input.clear()
+        self.expression_input.setFocus()
+
+    # -------------------------------------------------------------
+    # Plot
+    # -------------------------------------------------------------
+
+    def plot_graph(self):
+
+        expression = self.expression_input.text().strip()
+
+        if not expression:
+            QMessageBox.warning(
+                self,
+                "Graphing Error",
+                "Please enter a function.",
+            )
+            return
+
+        x_min = self.x_min_input.value()
+        x_max = self.x_max_input.value()
+
+        if x_min >= x_max:
+            QMessageBox.warning(
+                self,
+                "Graphing Error",
+                "X min must be smaller than X max.",
+            )
+            return
+
+        try:
+
+            x_values, y_values = (
+                self.engine.generate_graph_data(
+                    expression,
+                    x_min=x_min,
+                    x_max=x_max,
+                    points=1000,
+                )
+            )
+
+            self.figure.clear()
+
+            ax = self.figure.add_subplot(111)
+
+            ax.plot(
+                x_values,
+                y_values,
+                linewidth=2,
+                label=f"y = {expression}",
+            )
+
+            ax.axhline(
+                0,
+                linewidth=1,
+            )
+
+            ax.axvline(
+                0,
+                linewidth=1,
+            )
+
+            ax.grid(True, alpha=0.3)
+
+            ax.set_xlabel("x")
+            ax.set_ylabel("y")
+
+            ax.set_title(
+                f"Graph of y = {expression}"
+            )
+
+            ax.legend()
+
+            self.figure.tight_layout()
+
+            self.canvas.draw()
+
+        except Exception as exc:
+
+            QMessageBox.critical(
+                self,
+                "Graphing Error",
+                f"Unable to graph this expression.\n\n{exc}",
+            )
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\gui\main_window.py
+
+
+import sys
+
+from PySide6.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QGridLayout,
+    QPushButton,
+    QLineEdit,
+    QLabel,
+    QMessageBox,
+    QComboBox,
+)
+
+from PySide6.QtCore import Qt
+
+from src.core.calculator_engine import CalculatorEngine
+from src.gui.graph_window import GraphWindow
+from src.gui.complex_window import ComplexWindow
+from src.gui.calculus_window import CalculusWindow
+
+
+class CalculatorWindow(QMainWindow):
+
+    def __init__(self):
+        super().__init__()
+
+        self.engine = CalculatorEngine()
+        self.memory = 0
+        self.history = []
+
+        self.graph_window = None
+        self.complex_window = None
+        self.calculus_window = None
+
+        self.setWindowTitle("Scientific Calculator")
+        self.resize(1000, 720)
+
+        self.setup_ui()
+        self.apply_theme("Dark")
+
+    # ======================================================
+    # UI SETUP
+    # ======================================================
+
+    def setup_ui(self):
+
+        central_widget = QWidget()
+        self.setCentralWidget(central_widget)
+
+        main_layout = QVBoxLayout(central_widget)
+
+        title = QLabel("ðŸ§® Scientific Calculator")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet("""
+            QLabel {
+                font-size: 28px;
+                font-weight: bold;
+                padding: 10px;
+            }
+        """)
+        main_layout.addWidget(title)
+
+        # TOOLBAR
+
+        toolbar = QHBoxLayout()
+
+        self.angle_mode = QComboBox()
+        self.angle_mode.addItems(["DEG", "RAD"])
+        self.angle_mode.currentTextChanged.connect(
+            self.change_angle_mode
+        )
+
+        toolbar.addWidget(QLabel("Angle:"))
+        toolbar.addWidget(self.angle_mode)
+
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItems([
+            "Dark", "Light", "Ocean",
+            "Purple", "Green", "Sunset"
+        ])
+        self.theme_combo.currentTextChanged.connect(
+            self.apply_theme
+        )
+
+        toolbar.addWidget(QLabel("Theme:"))
+        toolbar.addWidget(self.theme_combo)
+
+        toolbar.addStretch()
+
+        graph_button = QPushButton("ðŸ“ˆ Graph")
+        graph_button.clicked.connect(self.open_graph)
+        toolbar.addWidget(graph_button)
+
+        complex_button = QPushButton("ðŸ§­ Complex / Phasor")
+        complex_button.clicked.connect(self.open_complex)
+        toolbar.addWidget(complex_button)
+
+        calculus_button = QPushButton("âˆ« Calculus")
+        calculus_button.clicked.connect(self.open_calculus)
+        toolbar.addWidget(calculus_button)
+
+        main_layout.addLayout(toolbar)
+
+        # DISPLAY
+
+        self.display = QLineEdit()
+        self.display.setReadOnly(True)
+        self.display.setAlignment(
+            Qt.AlignmentFlag.AlignRight
+        )
+        self.display.setText("0")
+        self.display.setMinimumHeight(65)
+        self.display.setStyleSheet("""
+            QLineEdit {
+                font-size: 30px;
+                padding: 10px;
+                border-radius: 12px;
+            }
+        """)
+
+        main_layout.addWidget(self.display)
+
+        # HISTORY
+
+        history_label = QLabel("History")
+        history_label.setStyleSheet("""
+            QLabel {
+                font-size: 14px;
+                font-weight: bold;
+            }
+        """)
+        main_layout.addWidget(history_label)
+
+        self.history_display = QLineEdit()
+        self.history_display.setReadOnly(True)
+        self.history_display.setPlaceholderText(
+            "Previous calculation..."
+        )
+        main_layout.addWidget(self.history_display)
+
+        # MEMORY BUTTONS
+
+        memory_layout = QHBoxLayout()
+
+        memory_buttons = [
+            ("MC", self.memory_clear),
+            ("MR", self.memory_recall),
+            ("M+", self.memory_add),
+            ("M-", self.memory_subtract),
+            ("MS", self.memory_store),
+        ]
+
+        for text, function in memory_buttons:
+            button = QPushButton(text)
+            button.clicked.connect(function)
+            memory_layout.addWidget(button)
+
+        main_layout.addLayout(memory_layout)
+
+        # ==================================================
+        # CALCULATOR KEYPAD
+        # ==================================================
+
+        grid = QGridLayout()
+        grid.setSpacing(8)
+
+        buttons = [
+
+            # Row 0
+            [
+                ("C", self.clear),
+                ("âŒ«", self.backspace),
+                ("(", lambda: self.add_text("(")),
+                (")", lambda: self.add_text(")")),
+                ("Ã·", lambda: self.add_text("Ã·")),
+            ],
+
+            # Row 1 - 7 8 9
+            [
+                ("sin", lambda: self.add_function("sin(")),
+                ("cos", lambda: self.add_function("cos(")),
+                ("7", lambda: self.add_text("7")),
+                ("8", lambda: self.add_text("8")),
+                ("9", lambda: self.add_text("9")),
+            ],
+
+            # Row 2 - 4 5 6
+            [
+                ("sinâ»Â¹", lambda: self.add_function("asin(")),
+                ("cosâ»Â¹", lambda: self.add_function("acos(")),
+                ("4", lambda: self.add_text("4")),
+                ("5", lambda: self.add_text("5")),
+                ("6", lambda: self.add_text("6")),
+            ],
+
+            # Row 3 - 1 2 3
+            [
+                ("sinh", lambda: self.add_function("sinh(")),
+                ("cosh", lambda: self.add_function("cosh(")),
+                ("1", lambda: self.add_text("1")),
+                ("2", lambda: self.add_text("2")),
+                ("3", lambda: self.add_text("3")),
+            ],
+
+            # Row 4 - 0
+            [
+                ("log", lambda: self.add_function("log10(")),
+                ("ln", lambda: self.add_function("ln(")),
+                ("0", lambda: self.add_text("0")),
+                (".", lambda: self.add_text(".")),
+                ("Ã—", lambda: self.add_text("Ã—")),
+            ],
+
+            # Row 5
+            [
+                ("tan", lambda: self.add_function("tan(")),
+                ("tanâ»Â¹", lambda: self.add_function("atan(")),
+                ("xÂ²", lambda: self.add_text("^2")),
+                ("xÊ¸", lambda: self.add_text("^")),
+                ("âˆ’", lambda: self.add_text("âˆ’")),
+            ],
+
+            # Row 6
+            [
+                ("tanh", lambda: self.add_function("tanh(")),
+                ("âˆš", lambda: self.add_function("sqrt(")),
+                ("eË£", lambda: self.add_function("exp(")),
+                ("10Ë£", lambda: self.add_function("10^(")),
+                ("+", lambda: self.add_text("+")),
+            ],
+
+            # Row 7
+            [
+                ("abs", lambda: self.add_function("abs(")),
+                ("floor", lambda: self.add_function("floor(")),
+                ("ceil", lambda: self.add_function("ceil(")),
+                ("Ï€", lambda: self.add_text("Ï€")),
+                ("e", lambda: self.add_text("e")),
+            ],
+        ]
+
+        for row, button_row in enumerate(buttons):
+
+            for column, (button_text, function) in enumerate(
+                button_row
+            ):
+
+                button = QPushButton(button_text)
+                button.setMinimumHeight(52)
+                button.setMinimumWidth(100)
+                button.clicked.connect(function)
+
+                grid.addWidget(button, row, column)
+
+        # EQUAL BUTTON
+
+        equal_button = QPushButton("=")
+        equal_button.setMinimumHeight(52)
+        equal_button.clicked.connect(self.calculate)
+
+        grid.addWidget(equal_button, 8, 0, 1, 5)
+
+        main_layout.addLayout(grid)
+
+        self.display.returnPressed.connect(self.calculate)
+
+    # ======================================================
+    # CALCULATOR FUNCTIONS
+    # ======================================================
+
+    def add_text(self, text):
+
+        current = self.display.text()
+
+        if current == "0":
+            current = ""
+
+        self.display.setText(current + text)
+
+    def add_function(self, function):
+
+        current = self.display.text()
+
+        if current == "0":
+            current = ""
+
+        self.display.setText(current + function)
+
+    def clear(self):
+        self.display.setText("0")
+
+    def backspace(self):
+
+        current = self.display.text()
+
+        if len(current) <= 1:
+            self.display.setText("0")
+        else:
+            self.display.setText(current[:-1])
+
+    def calculate(self):
+
+        expression = self.display.text()
+
+        if not expression or expression == "0":
+            return
+
+        try:
+
+            result = self.engine.calculate(expression)
+
+            result = str(result)
+
+            self.history.append(
+                f"{expression} = {result}"
+            )
+
+            self.history_display.setText(
+                f"{expression} = {result}"
+            )
+
+            self.display.setText(result)
+
+        except Exception as exc:
+
+            QMessageBox.warning(
+                self,
+                "Calculation Error",
+                str(exc)
+            )
+
+    # ======================================================
+    # ANGLE MODE
+    # ======================================================
+
+    def change_angle_mode(self, mode):
+        self.engine.set_angle_mode(mode)
+
+    # ======================================================
+    # MEMORY
+    # ======================================================
+
+    def get_numeric_display(self):
+
+        try:
+            return float(self.display.text())
+        except Exception:
+            return 0.0
+
+    def memory_clear(self):
+        self.memory = 0
+
+    def memory_recall(self):
+        self.display.setText(str(self.memory))
+
+    def memory_add(self):
+        self.memory += self.get_numeric_display()
+
+    def memory_subtract(self):
+        self.memory -= self.get_numeric_display()
+
+    def memory_store(self):
+        self.memory = self.get_numeric_display()
+
+    # ======================================================
+    # GRAPH
+    # ======================================================
+
+    def open_graph(self):
+
+        self.graph_window = GraphWindow(self)
+        self.graph_window.show()
+        self.graph_window.raise_()
+        self.graph_window.activateWindow()
+
+    # ======================================================
+    # COMPLEX / PHASOR
+    # ======================================================
+
+    def open_complex(self):
+
+        self.complex_window = ComplexWindow(self)
+        self.complex_window.show()
+        self.complex_window.raise_()
+        self.complex_window.activateWindow()
+
+    # ======================================================
+    # CALCULUS
+    # ======================================================
+
+    def open_calculus(self):
+
+        self.calculus_window = CalculusWindow(self)
+        self.calculus_window.show()
+        self.calculus_window.raise_()
+        self.calculus_window.activateWindow()
+
+    # ======================================================
+    # THEMES
+    # ======================================================
+
+    def apply_theme(self, theme):
+
+        themes = {
+
+            "Dark": """
+                QWidget {
+                    background-color: #181824;
+                    color: #ffffff;
+                }
+                QPushButton {
+                    background-color: #29293d;
+                    color: white;
+                    border: 1px solid #44445c;
+                    border-radius: 10px;
+                    padding: 8px;
+                    font-size: 14px;
+                }
+                QPushButton:hover {
+                    background-color: #3a3a55;
+                }
+                QLineEdit, QComboBox {
+                    background-color: #242436;
+                    color: white;
+                    border: 1px solid #55556e;
+                    border-radius: 8px;
+                    padding: 6px;
+                }
+            """,
+
+            "Light": """
+                QWidget {
+                    background-color: #f4f4f4;
+                    color: #111111;
+                }
+                QPushButton {
+                    background-color: #ffffff;
+                    color: #111111;
+                    border: 1px solid #cccccc;
+                    border-radius: 10px;
+                    padding: 8px;
+                    font-size: 14px;
+                }
+                QPushButton:hover {
+                    background-color: #e5e5e5;
+                }
+                QLineEdit, QComboBox {
+                    background-color: white;
+                    color: #111111;
+                    border: 1px solid #cccccc;
+                    border-radius: 8px;
+                    padding: 6px;
+                }
+            """,
+
+            "Ocean": """
+                QWidget {
+                    background-color: #071e2d;
+                    color: #e6f7ff;
+                }
+                QPushButton {
+                    background-color: #0d405c;
+                    color: #e6f7ff;
+                    border: 1px solid #176487;
+                    border-radius: 10px;
+                    padding: 8px;
+                }
+                QPushButton:hover {
+                    background-color: #155b7c;
+                }
+                QLineEdit, QComboBox {
+                    background-color: #0b2f43;
+                    color: #e6f7ff;
+                    border: 1px solid #176487;
+                    border-radius: 8px;
+                    padding: 6px;
+                }
+            """,
+
+            "Purple": """
+                QWidget {
+                    background-color: #21152e;
+                    color: #f8edff;
+                }
+                QPushButton {
+                    background-color: #4b2670;
+                    color: #ffffff;
+                    border: 1px solid #7540a8;
+                    border-radius: 10px;
+                    padding: 8px;
+                }
+                QPushButton:hover {
+                    background-color: #613494;
+                }
+                QLineEdit, QComboBox {
+                    background-color: #321d45;
+                    color: #ffffff;
+                    border: 1px solid #7540a8;
+                    border-radius: 8px;
+                    padding: 6px;
+                }
+            """,
+
+            "Green": """
+                QWidget {
+                    background-color: #102217;
+                    color: #edfff2;
+                }
+                QPushButton {
+                    background-color: #214d31;
+                    color: #edfff2;
+                    border: 1px solid #3c7950;
+                    border-radius: 10px;
+                    padding: 8px;
+                }
+                QPushButton:hover {
+                    background-color: #2d6841;
+                }
+                QLineEdit, QComboBox {
+                    background-color: #183522;
+                    color: #edfff2;
+                    border: 1px solid #3c7950;
+                    border-radius: 8px;
+                    padding: 6px;
+                }
+            """,
+
+            "Sunset": """
+                QWidget {
+                    background-color: #2b1714;
+                    color: #fff4ef;
+                }
+                QPushButton {
+                    background-color: #71352c;
+                    color: #fff4ef;
+                    border: 1px solid #a84d3d;
+                    border-radius: 10px;
+                    padding: 8px;
+                }
+                QPushButton:hover {
+                    background-color: #914438;
+                }
+                QLineEdit, QComboBox {
+                    background-color: #40201b;
+                    color: #fff4ef;
+                    border: 1px solid #a84d3d;
+                    border-radius: 8px;
+                    padding: 6px;
+                }
+            """,
+        }
+
+        if theme in themes:
+            self.setStyleSheet(themes[theme])
+
+
+if __name__ == "__main__":
+
+    app = QApplication(sys.argv)
+
+    window = CalculatorWindow()
+    window.show()
+
+    sys.exit(app.exec())
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\mathematics\calculus_engine.py
+
+import sympy as sp
+from sympy.parsing.sympy_parser import (
+    parse_expr,
+    standard_transformations,
+    implicit_multiplication_application,
+    convert_xor,
+)
+
+TRANSFORMATIONS = standard_transformations + (
+    implicit_multiplication_application,
+    convert_xor,
+)
+
+
+class CalculusEngine:
+
+    def __init__(self):
+        self.x = sp.Symbol("x")
+        self.y = sp.Symbol("y")
+        self.z = sp.Symbol("z")
+
+        self.local_dict = {
+            "x": self.x,
+            "y": self.y,
+            "z": self.z,
+            "pi": sp.pi,
+            "e": sp.E,
+            "sin": sp.sin,
+            "cos": sp.cos,
+            "tan": sp.tan,
+            "asin": sp.asin,
+            "acos": sp.acos,
+            "atan": sp.atan,
+            "sqrt": sp.sqrt,
+            "log": sp.log,
+            "ln": sp.log,
+            "exp": sp.exp,
+            "abs": sp.Abs,
+        }
+
+    def parse(self, expression):
+        return parse_expr(
+            expression,
+            local_dict=self.local_dict,
+            transformations=TRANSFORMATIONS,
+            evaluate=True,
+        )
+
+    def differentiate(self, expression, variable="x", order=1):
+        expr = self.parse(expression)
+        symbol = sp.Symbol(variable)
+
+        result = sp.diff(expr, symbol, order)
+
+        return str(sp.simplify(result))
+
+    def integrate(
+        self,
+        expression,
+        variable="x",
+        lower=None,
+        upper=None,
+    ):
+        expr = self.parse(expression)
+        symbol = sp.Symbol(variable)
+
+        if lower is not None and upper is not None:
+            result = sp.integrate(
+                expr,
+                (symbol, sp.sympify(lower), sp.sympify(upper)),
+            )
+        else:
+            result = sp.integrate(expr, symbol)
+
+        return str(sp.simplify(result))
+
+    def calculate_limit(
+        self,
+        expression,
+        variable="x",
+        point="0",
+        direction="+-",
+    ):
+        expr = self.parse(expression)
+        symbol = sp.Symbol(variable)
+
+        result = sp.limit(
+            expr,
+            symbol,
+            sp.sympify(point),
+            dir=direction,
+        )
+
+        return str(result)
+
+    def partial_differentiate(
+        self,
+        expression,
+        variable="x",
+        order=1,
+    ):
+        return self.differentiate(
+            expression,
+            variable,
+            order,
+        )
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\mathematics\complex_numbers.py
+
+import sympy as sp
+
+from sympy.parsing.sympy_parser import (
+    parse_expr,
+    standard_transformations,
+    implicit_multiplication_application,
+    convert_xor,
+)
+
+
+class ComplexNumberEngine:
+    """Handles complex-number and phasor calculations."""
+
+    def __init__(self):
+        self.transformations = (
+            standard_transformations
+            + (
+                implicit_multiplication_application,
+                convert_xor,
+            )
+        )
+
+    def parse(self, expression: str):
+        """Convert user input into a SymPy complex expression."""
+
+        expression = expression.strip()
+
+        if not expression:
+            raise ValueError("Please enter a complex number.")
+
+        # Calculator-style operators
+        expression = expression.replace("Ã—", "*")
+        expression = expression.replace("Ã·", "/")
+        expression = expression.replace("âˆ’", "-")
+        expression = expression.replace("^", "**")
+
+        # Allow both i and I as the imaginary unit.
+        expression = expression.replace("i", "I")
+
+        local_dict = {
+            "I": sp.I,
+            "i": sp.I,
+            "pi": sp.pi,
+            "Ï€": sp.pi,
+            "e": sp.E,
+        }
+
+        return parse_expr(
+            expression,
+            local_dict=local_dict,
+            transformations=self.transformations,
+        )
+
+    def rectangular_form(self, expression: str):
+        """Return real and imaginary parts."""
+
+        z = self.parse(expression)
+
+        real_part, imaginary_part = z.as_real_imag()
+
+        return (
+            sp.simplify(real_part),
+            sp.simplify(imaginary_part),
+        )
+
+    def magnitude(self, expression: str):
+        """Return the magnitude |z|."""
+
+        z = self.parse(expression)
+
+        return sp.simplify(sp.Abs(z))
+
+    def phase_radians(self, expression: str):
+        """Return the phase angle in radians."""
+
+        z = self.parse(expression)
+
+        return sp.arg(z)
+
+    def phase_degrees(self, expression: str):
+        """Return the phase angle in degrees."""
+
+        angle = self.phase_radians(expression)
+
+        return sp.N(
+            angle * 180 / sp.pi,
+            12,
+        )
+
+    def polar_form(self, expression: str):
+        """Return magnitude and phase angle."""
+
+        magnitude = self.magnitude(expression)
+        phase = self.phase_degrees(expression)
+
+        return magnitude, phase
+
+    def get_details(self, expression: str):
+        """Return complete information about a complex number."""
+
+        z = sp.simplify(self.parse(expression))
+
+        real_part, imaginary_part = z.as_real_imag()
+
+        magnitude = sp.Abs(z)
+        phase_radians = sp.arg(z)
+
+        phase_degrees = sp.N(
+            phase_radians * 180 / sp.pi,
+            12,
+        )
+
+        return {
+            "expression": z,
+            "real": sp.simplify(real_part),
+            "imaginary": sp.simplify(imaginary_part),
+            "magnitude": sp.simplify(magnitude),
+            "phase_radians": phase_radians,
+            "phase_degrees": phase_degrees,
+        }
+
+    def format_complex(self, expression: str):
+        """Format a complex number in rectangular form."""
+
+        z = sp.simplify(self.parse(expression))
+
+        real_part, imaginary_part = z.as_real_imag()
+
+        real_part = sp.simplify(real_part)
+        imaginary_part = sp.simplify(imaginary_part)
+
+        if imaginary_part == 0:
+            return str(real_part)
+
+        if real_part == 0:
+
+            if imaginary_part == 1:
+                return "i"
+
+            if imaginary_part == -1:
+                return "-i"
+
+            return f"{imaginary_part}i"
+
+        if imaginary_part > 0:
+
+            if imaginary_part == 1:
+                return f"{real_part} + i"
+
+            return f"{real_part} + {imaginary_part}i"
+
+        if imaginary_part == -1:
+            return f"{real_part} - i"
+
+        return (
+            f"{real_part} - "
+            f"{sp.Abs(imaginary_part)}i"
+        )
+
+    def format_polar(self, expression: str):
+        """Format a complex number as r âˆ  Î¸Â°."""
+
+        magnitude = self.magnitude(expression)
+        phase = self.phase_degrees(expression)
+
+        magnitude = sp.N(magnitude, 10)
+        phase = sp.N(phase, 8)
+
+        return f"{magnitude} âˆ  {phase}Â°"
+
+    def get_plot_coordinates(self, expression: str):
+        """Return real and imaginary coordinates for plotting."""
+
+        real_part, imaginary_part = (
+            self.rectangular_form(expression)
+        )
+
+        return (
+            float(sp.N(real_part)),
+            float(sp.N(imaginary_part)),
+        )
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\src\mathematics\graphing.py
+
+import numpy as np
+import sympy as sp
+
+
+class GraphEngine:
+    """Handles mathematical function evaluation for 2D graphing."""
+
+    def __init__(self):
+        self.x = sp.Symbol("x")
+
+    def prepare_expression(self, expression: str):
+        """Convert calculator-style notation into SymPy notation."""
+
+        expression = expression.strip()
+
+        # Calculator symbols
+        expression = expression.replace("Ã—", "*")
+        expression = expression.replace("Ã·", "/")
+        expression = expression.replace("âˆ’", "-")
+        expression = expression.replace("^", "**")
+        expression = expression.replace("Ï€", "pi")
+        expression = expression.replace("âˆš", "sqrt")
+
+        # Common shorthand
+        expression = expression.replace("sinx", "sin(x)")
+        expression = expression.replace("cosx", "cos(x)")
+        expression = expression.replace("tanx", "tan(x)")
+        expression = expression.replace("lnx", "ln(x)")
+        expression = expression.replace("logx", "log(x)")
+
+        return expression
+
+    def evaluate(self, expression: str, x_values):
+        """Evaluate an expression for an array of x values."""
+
+        expression = self.prepare_expression(expression)
+
+        local_dict = {
+            "x": self.x,
+            "pi": sp.pi,
+            "e": sp.E,
+            "sqrt": sp.sqrt,
+            "sin": sp.sin,
+            "cos": sp.cos,
+            "tan": sp.tan,
+            "asin": sp.asin,
+            "acos": sp.acos,
+            "atan": sp.atan,
+            "sinh": sp.sinh,
+            "cosh": sp.cosh,
+            "tanh": sp.tanh,
+            "log": sp.log,
+            "ln": sp.log,
+            "exp": sp.exp,
+            "abs": sp.Abs,
+        }
+
+        expr = sp.sympify(expression, locals=local_dict)
+
+        func = sp.lambdify(
+            self.x,
+            expr,
+            modules=["numpy"],
+        )
+
+        return func(x_values)
+
+    def generate_graph_data(
+        self,
+        expression: str,
+        x_min: float = -10,
+        x_max: float = 10,
+        points: int = 1000,
+    ):
+        """Generate x and y values for plotting."""
+
+        x_values = np.linspace(
+            float(x_min),
+            float(x_max),
+            int(points),
+        )
+
+        try:
+            y_values = self.evaluate(expression, x_values)
+
+            y_values = np.asarray(y_values, dtype=float)
+
+            # Replace infinity and invalid values with NaN.
+            y_values[~np.isfinite(y_values)] = np.nan
+
+            return x_values, y_values
+
+        except Exception as exc:
+            raise ValueError(
+                f"Unable to evaluate expression: {exc}"
+            ) from exc
+
+### FILE: C:\Users\Skandesh S\Desktop\SciCalculator\Scientific-Calculator\tests\test_calculator.py
+
+from src.core.calculator_engine import CalculatorEngine
+
+
+def test_basic_addition():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "2 + 3"
+    ) == "5"
+
+
+def test_multiplication():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "6 Ã— 7"
+    ) == "42"
+
+
+def test_power():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "2^3"
+    ) == "8"
+
+
+def test_square_root():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "sqrt(25)"
+    ) == "5"
+
+
+def test_factorial():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "5!"
+    ) == "120"
+
+
+def test_degree_sine():
+
+    engine = CalculatorEngine()
+
+    engine.set_angle_mode(
+        "DEG"
+    )
+
+    assert engine.calculate(
+        "sin(30)"
+    ) == "0.5"
+
+
+def test_degree_cosine():
+
+    engine = CalculatorEngine()
+
+    engine.set_angle_mode(
+        "DEG"
+    )
+
+    assert engine.calculate(
+        "cos(60)"
+    ) == "0.5"
+
+
+def test_degree_tangent():
+
+    engine = CalculatorEngine()
+
+    engine.set_angle_mode(
+        "DEG"
+    )
+
+    assert engine.calculate(
+        "tan(45)"
+    ) == "1"
+
+
+def test_log():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "log10(100)"
+    ) == "2"
+
+
+def test_ln():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "ln(e)"
+    ) == "1"
+
+
+def test_percentage():
+
+    engine = CalculatorEngine()
+
+    assert engine.calculate(
+        "50%"
+    ) == "0.5"
+
+
+def test_division_by_zero():
+
+    engine = CalculatorEngine()
+
+    result = engine.calculate(
+        "10 / 0"
+    )
+
+    assert result.startswith(
+        "Error"
+    )

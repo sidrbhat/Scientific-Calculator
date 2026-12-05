@@ -1,5 +1,11 @@
 import numpy as np
 import sympy as sp
+from sympy.parsing.sympy_parser import (
+    parse_expr,
+    standard_transformations,
+    implicit_multiplication_application,
+    convert_xor,
+)
 
 
 class GraphEngine:
@@ -7,32 +13,25 @@ class GraphEngine:
 
     def __init__(self):
         self.x = sp.Symbol("x")
+        self.transformations = standard_transformations + (
+            implicit_multiplication_application,
+            convert_xor,
+        )
 
-    def prepare_expression(self, expression: str):
-        """Convert calculator-style notation into SymPy notation."""
-
+    def prepare_expression(self, expression: str) -> str:
         expression = expression.strip()
-
-        # Calculator symbols
-        expression = expression.replace("×", "*")
-        expression = expression.replace("÷", "/")
-        expression = expression.replace("−", "-")
-        expression = expression.replace("^", "**")
-        expression = expression.replace("π", "pi")
-        expression = expression.replace("√", "sqrt")
-
-        # Common shorthand
-        expression = expression.replace("sinx", "sin(x)")
-        expression = expression.replace("cosx", "cos(x)")
-        expression = expression.replace("tanx", "tan(x)")
-        expression = expression.replace("lnx", "ln(x)")
-        expression = expression.replace("logx", "log(x)")
-
+        replacements = {
+            "×": "*",
+            "÷": "/",
+            "−": "-",
+            "π": "pi",
+            "√": "sqrt",
+        }
+        for old, new in replacements.items():
+            expression = expression.replace(old, new)
         return expression
 
     def evaluate(self, expression: str, x_values):
-        """Evaluate an expression for an array of x values."""
-
         expression = self.prepare_expression(expression)
 
         local_dict = {
@@ -49,20 +48,19 @@ class GraphEngine:
             "sinh": sp.sinh,
             "cosh": sp.cosh,
             "tanh": sp.tanh,
-            "log": sp.log,
+            "log": lambda val: sp.log(val, 10),
             "ln": sp.log,
             "exp": sp.exp,
             "abs": sp.Abs,
         }
 
-        expr = sp.sympify(expression, locals=local_dict)
-
-        func = sp.lambdify(
-            self.x,
-            expr,
-            modules=["numpy"],
+        expr = parse_expr(
+            expression,
+            local_dict=local_dict,
+            transformations=self.transformations,
         )
 
+        func = sp.lambdify(self.x, expr, modules=["numpy"])
         return func(x_values)
 
     def generate_graph_data(
@@ -72,25 +70,20 @@ class GraphEngine:
         x_max: float = 10,
         points: int = 1000,
     ):
-        """Generate x and y values for plotting."""
-
-        x_values = np.linspace(
-            float(x_min),
-            float(x_max),
-            int(points),
-        )
+        x_values = np.linspace(float(x_min), float(x_max), int(points))
 
         try:
-            y_values = self.evaluate(expression, x_values)
+            with np.errstate(all="ignore"):
+                y_values = self.evaluate(expression, x_values)
+                y_values = np.asarray(y_values, dtype=float)
 
-            y_values = np.asarray(y_values, dtype=float)
+                # Broadcast scalar results (e.g., y = 5) to match x_values shape
+                if y_values.ndim == 0:
+                    y_values = np.full_like(x_values, float(y_values), dtype=float)
 
-            # Replace infinity and invalid values with NaN.
-            y_values[~np.isfinite(y_values)] = np.nan
+                y_values[~np.isfinite(y_values)] = np.nan
 
             return x_values, y_values
 
         except Exception as exc:
-            raise ValueError(
-                f"Unable to evaluate expression: {exc}"
-            ) from exc
+            raise ValueError(f"Unable to evaluate expression: {exc}") from exc
