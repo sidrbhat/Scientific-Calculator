@@ -28,7 +28,7 @@ Skandesh S (Skandesh2008)
 
 ---
 
-# How to Run Scientific Calculator on Your PC
+# How to Run Scientific Calculator locally on Your PC
 
 A simple, step-by-step guide to downloading and running the **Scientific Calculator** on your computer—no coding experience required.
 ## Step 1: Install Python (If You Don't Have It)
@@ -87,7 +87,7 @@ The **Scientific Calculator** window should pop up on your screen!
 ---
 ## Running It Again Later
 Whenever you want to open the calculator again in the future, you don't need to reinstall anything. Just open your terminal in the project folder , activate your Virtual Environment and run:
-1. **Windows:** `venv\Scripts\activate` *(Mac: `source venv/bin/activate`)* ( To Activate Existing Environment )
+1. **Windows:** `venv\Scripts\activate` (ComandPrompt) or `.\venv\Scripts\Activate.ps1` (PowerShell)  *(Mac: `source venv/bin/activate`)* ( To Activate Existing Environment )
 2. `python main.py` (To run the Calculator)
 ## Quick Troubleshooting
 * **`'python' is not recognized as an internal or external command`:**
