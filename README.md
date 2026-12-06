@@ -10,14 +10,13 @@ Siddharth Rohith Bhat (sidrbhat)
 Skandesh S (Skandesh2008)
 ```
 
-
 # Screenshots
 
 <table>
   <tr>
-    <td align="center"><img src="assets/1.1.png" width="270" alt="Main Calculator - Dark"/><br><sub><b>Dark Theme,</b></sub></td>
-    <td align="center"><img src="assets/1.2.png" width="270" alt="Main Calculator - Cyberpunk"/><br><sub><b>Cyberpunk Theme,</b></sub></td>
-    <td align="center"><img src="assets/1.3.png" width="270" alt="Main Calculator - Nord"/><br><sub><b>Nord Theme , and MANY MORE ! </b></sub></td>
+    <td align="center"><img src="assets/1.1.png" width="270" alt="Main Calculator - Light"/><br><sub><b>Light Theme,</b></sub></td>
+    <td align="center"><img src="assets/1.2.png" width="270" alt="Main Calculator - Nord"/><br><sub><b>Nord Theme,</b></sub></td>
+    <td align="center"><img src="assets/1.3.png" width="270" alt="Main Calculator - Ocean"/><br><sub><b>Ocean Theme , and MANY MORE ! </b></sub></td>
   </tr>
   <tr>
     <td align="center"><img src="assets/4.png" width="270" alt="Calculus Toolkit"/><br><sub><b>Calculus Toolkit</b></sub></td>
@@ -25,6 +24,9 @@ Skandesh S (Skandesh2008)
     <td align="center"><img src="assets/2.png" width="270" alt="2D Function Graphing"/><br><sub><b>2D Function Graphing</b></sub></td>
   </tr>
 </table>
+
+# Link -- Online Version of Our Scientific Calculator 
+### https://sigma-scientific-calculator.vercel.app/
 
 ---
 

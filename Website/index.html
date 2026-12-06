@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scientific Calculator — Web Edition</title>
+  <meta name="description" content="Interactive Scientific Calculator with 2D Graphing, Complex Phasor Diagrams, Symbolic Calculus, and 6 Themes." />
+  <meta property="og:title" content="Scientific Calculator — Web Edition" />
+  <meta property="og:description" content="Calculate, plot 2D graphs, visualize complex phasors, and solve symbolic calculus right in your browser." />
+  <meta property="og:image" content="https://cdn-icons-png.flaticon.com/512/75/75775.png" />
+  <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/75/75775.png" />
+
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX for Textbook Math Rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+
+  <!-- Portable CDN Libraries (Non-blocking with defer, zero install required) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjs@13.2.0/lib/browser/math.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/all.min.js"></script>
+  <script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #12131a; --surface: #1c1e2a; --text: #f3f4f6; --muted: #9ca3af;
+      --num: #262938; --num-hover: #34384c;
+      --func: #1c1f2e; --func-hover: #2a2e42;
+      --op: #2e2a4a; --op-hover: #3f3966;
+      --accent: #6366f1; --accent-hover: #818cf8; --accent-text: #ffffff;
+      --danger: #dc2626; --danger-hover: #ef4444; --border: #32364a;
+      --glow: rgba(99, 102, 241, 0.18);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    body {
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 18% 15%, var(--glow) 0%, transparent 45%),
+        radial-gradient(circle at 82% 85%, var(--glow) 0%, transparent 45%);
+      background-attachment: fixed;
+      color: var(--text);
+      min-height: 100vh; display: flex; justify-content: center; align-items: center;
+      padding: 20px; transition: background-color 0.25s, color 0.25s;
+    }
+
+    .app-container {
+      width: 100%; max-width: 940px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4), 0 0 40px var(--glow);
+      transition: box-shadow 0.3s, background-color 0.25s, border-color 0.25s;
+    }
+
+    /* Brand Header */
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 14px; margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 38px; height: 38px; padding: 5px;
+      background: #ffffff; border-radius: 11px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+      object-fit: contain;
+    }
+    .brand-title { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .brand-sub { font-size: 12px; color: var(--muted); display: block; font-weight: 500; }
+    .star-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      text-decoration: none; background: var(--op); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 14px; font-size: 13px; font-weight: 600;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .star-btn:hover { background: var(--op-hover); transform: translateY(-1px); }
+
+    /* Top Toolbar */
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      justify-content: space-between; margin-bottom: 16px;
+    }
+    .nav-tabs, .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    select, button.tab-btn {
+      background: var(--func); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button.tab-btn:hover { background: var(--func-hover); }
+    button.tab-btn.active {
+      background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+    }
+
+    /* Smooth Tab Transitions */
+    .panel { display: none; }
+    .panel.active { display: block; animation: fadeSlide 0.22s ease-out; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Display Card */
+    .display-card {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px 16px 14px; margin-bottom: 12px;
+      position: relative;
+    }
+    .display-top {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-bottom: 4px;
+    }
+    .display-actions { display: flex; gap: 6px; }
+    .mini-btn {
+      background: var(--func); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 7px;
+      padding: 4px 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+    }
+    .mini-btn:hover { color: var(--text); background: var(--func-hover); border-color: var(--accent); }
+    .mini-btn.active { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+
+    #history-line {
+      flex: 1; min-height: 20px; font-size: 14px; color: var(--muted);
+      text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #main-display {
+      width: 100%; background: transparent; border: none; outline: none;
+      color: var(--text); font-size: 34px; font-weight: 700; text-align: right;
+      margin-top: 2px; letter-spacing: -0.5px;
+    }
+
+    /* Collapsible History Drawer */
+    .history-drawer {
+      display: none; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+      max-height: 170px; overflow-y: auto;
+    }
+    .history-drawer.open { display: block; animation: fadeSlide 0.18s ease-out; }
+    .history-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--muted); font-weight: 600;
+      padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .history-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+    .history-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 13px;
+      transition: background 0.12s;
+    }
+    .history-item:hover { background: var(--func-hover); }
+    .history-item .h-expr { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-item .h-res { color: var(--accent); font-weight: 700; flex-shrink: 0; }
+    .history-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 10px 0; }
+
+    /* Memory Row */
+    .memory-row {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 10px;
+    }
+    .memory-row button {
+      background: var(--func); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px; font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .memory-row button:hover { background: var(--func-hover); }
+
+    /* Keypad Grid */
+    .keypad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .key {
+      padding: 14px 8px; font-size: 16px; font-weight: 600;
+      border: 1px solid var(--border); border-radius: 12px;
+      cursor: pointer; transition: transform 0.05s, background 0.15s;
+    }
+    .key:active { transform: scale(0.97); }
+    .key.num { background: var(--num); color: var(--text); }
+    .key.num:hover { background: var(--num-hover); }
+    .key.func { background: var(--func); color: var(--text); font-size: 14px; }
+    .key.func:hover { background: var(--func-hover); }
+    .key.op { background: var(--op); color: var(--text); font-size: 18px; }
+    .key.op:hover { background: var(--op-hover); }
+    .key.danger { background: var(--danger); color: #fff; border: none; }
+    .key.danger:hover { background: var(--danger-hover); }
+    .key.equal {
+      grid-column: span 5; background: var(--accent); color: var(--accent-text);
+      border: none; font-size: 22px; padding: 14px;
+    }
+    .key.equal:hover { background: var(--accent-hover); }
+
+    /* Preset Chips */
+    .presets {
+      display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
+      margin-bottom: 12px;
+    }
+    .presets-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+    .chip {
+      background: var(--func); color: var(--text);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .chip:hover { background: var(--op); border-color: var(--accent); transform: translateY(-1px); }
+
+    /* Sub-panels (Graph, Complex, Calculus) */
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+    .form-row input, .form-row select {
+      flex: 1; min-width: 140px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 15px;
+    }
+    .action-btn {
+      background: var(--accent); color: var(--accent-text); border: none;
+      border-radius: 10px; padding: 10px 20px; font-size: 15px; font-weight: 700; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .action-btn:hover { background: var(--accent-hover); }
+
+    .cards-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px; margin-bottom: 14px;
+    }
+    .info-card {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px;
+    }
+    .info-card span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .info-card strong { font-size: 16px; }
+
+    .plot-box {
+      width: 100%; height: 420px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    }
+
+    /* Calculus Output Box with KaTeX */
+    .calc-output-wrap {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; margin-top: 10px; min-height: 80px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .calc-output-top {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--muted); font-weight: 600;
+    }
+    .calc-math-render {
+      font-size: 22px; color: var(--text); overflow-x: auto; padding: 4px 0;
+    }
+    .calc-raw-text {
+      font-size: 13px; color: var(--muted); word-break: break-word;
+    }
+
+    /* Footer & Author Badges */
+    .app-footer {
+      margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 14px;
+    }
+    .authors { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .author-card {
+      display: inline-flex; align-items: center; gap: 9px;
+      text-decoration: none; color: var(--text);
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 999px; padding: 5px 14px 5px 6px;
+      transition: border-color 0.15s, transform 0.1s;
+    }
+    .author-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .author-avatar {
+      width: 30px; height: 30px; border-radius: 50%; object-fit: cover;
+      border: 1.5px solid var(--accent);
+    }
+    .author-info { display: flex; flex-direction: column; line-height: 1.2; }
+    .author-role { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); font-weight: 700; }
+    .author-name { font-size: 13px; font-weight: 600; color: var(--text); }
+    .author-handle { font-size: 11px; color: var(--muted); font-weight: 400; }
+
+    .footer-links { display: flex; gap: 14px; align-items: center; font-size: 13px; }
+    .footer-links a { color: var(--muted); text-decoration: none; font-weight: 600; transition: color 0.15s; }
+    .footer-links a:hover { color: var(--accent); }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--accent); color: var(--accent-text);
+      padding: 9px 18px; border-radius: 999px;
+      font-size: 13px; font-weight: 700;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s; z-index: 1000;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Mobile Responsiveness */
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .app-container { padding: 14px; border-radius: 16px; }
+      #main-display { font-size: 26px; }
+      .key { padding: 12px 4px; font-size: 14px; border-radius: 10px; }
+      .key.func { font-size: 12px; }
+      .plot-box { height: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Brand Header -->
+    <header class="header">
+      <div class="brand">
+        <img class="brand-icon" src="https://cdn-icons-png.flaticon.com/512/75/75775.png" alt="Calculator Icon" />
+        <div>
+          <div class="brand-title">Scientific Calculator</div>
+          <span class="brand-sub">Graphing · Complex Phasors · Symbolic Calculus</span>
+        </div>
+      </div>
+      <a class="star-btn" href="https://github.com/sidrbhat/Scientific-Calculator" target="_blank" rel="noopener noreferrer">
+        ⭐ Star on GitHub
+      </a>
+    </header>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <div class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab('calc', this)">🧮 Calculator</button>
+        <button class="tab-btn" onclick="switchTab('graph', this)">📈 Graphing</button>
+        <button class="tab-btn" onclick="switchTab('complex', this)">🧭 Complex / Phasor</button>
+        <button class="tab-btn" onclick="switchTab('calculus', this)">∫ Calculus</button>
+      </div>
+      <div class="controls">
+        <select id="angle-mode" title="Angle Mode">
+          <option value="DEG">DEG</option>
+          <option value="RAD">RAD</option>
+        </select>
+        <select id="theme-select" onchange="applyTheme(this.value)" title="Theme">
+          <option value="Dark">Dark</option>
+          <option value="Light">Light</option>
+          <option value="Dracula">Dracula</option>
+          <option value="Nord">Nord</option>
+          <option value="Cyberpunk">Cyberpunk</option>
+          <option value="Ocean">Ocean</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 1. CALCULATOR PANEL -->
+    <div id="panel-calc" class="panel active">
+      <div class="display-card">
+        <div class="display-top">
+          <div class="display-actions">
+            <button id="history-toggle-btn" class="mini-btn" onclick="toggleHistory()">🕒 History</button>
+            <button class="mini-btn" onclick="copyText(display.value)">📋 Copy</button>
+          </div>
+          <div id="history-line" class="mono"></div>
+        </div>
+        <input id="main-display" class="mono" type="text" value="0" readonly />
+      </div>
+
+      <!-- Collapsible History Drawer -->
+      <div id="history-drawer" class="history-drawer">
+        <div class="history-header">
+          <span>Recent Calculations (click to reload)</span>
+          <button class="mini-btn" onclick="clearHistory()">Clear</button>
+        </div>
+        <ul id="history-list" class="history-list">
+          <li class="history-empty">No calculations yet.</li>
+        </ul>
+      </div>
+
+      <div class="memory-row">
+        <button onclick="memClear()">MC</button>
+        <button onclick="memRecall()">MR</button>
+        <button onclick="memAdd()">M+</button>
+        <button onclick="memSub()">M-</button>
+        <button onclick="memStore()">MS</button>
+      </div>
+
+      <div class="keypad">
+        <button class="key danger" onclick="clearDisplay()">C</button>
+        <button class="key danger" onclick="backspace()">⌫</button>
+        <button class="key op" onclick="appendVal('(')">(</button>
+        <button class="key op" onclick="appendVal(')')">)</button>
+        <button class="key op" onclick="appendVal('÷')">÷</button>
+
+        <button class="key func" onclick="appendVal('sin(')">sin</button>
+        <button class="key func" onclick="appendVal('cos(')">cos</button>
+        <button class="key num mono" onclick="appendVal('7')">7</button>
+        <button class="key num mono" onclick="appendVal('8')">8</button>
+        <button class="key num mono" onclick="appendVal('9')">9</button>
+
+        <button class="key func" onclick="appendVal('asin(')">sin⁻¹</button>
+        <button class="key func" onclick="appendVal('acos(')">cos⁻¹</button>
+        <button class="key num mono" onclick="appendVal('4')">4</button>
+        <button class="key num mono" onclick="appendVal('5')">5</button>
+        <button class="key num mono" onclick="appendVal('6')">6</button>
+
+        <button class="key func" onclick="appendVal('sinh(')">sinh</button>
+        <button class="key func" onclick="appendVal('cosh(')">cosh</button>
+        <button class="key num mono" onclick="appendVal('1')">1</button>
+        <button class="key num mono" onclick="appendVal('2')">2</button>
+        <button class="key num mono" onclick="appendVal('3')">3</button>
+
+        <button class="key func" onclick="appendVal('log10(')">log</button>
+        <button class="key func" onclick="appendVal('ln(')">ln</button>
+        <button class="key num mono" onclick="appendVal('0')">0</button>
+        <button class="key num mono" onclick="appendVal('.')">.</button>
+        <button class="key op" onclick="appendVal('×')">×</button>
+
+        <button class="key func" onclick="appendVal('tan(')">tan</button>
+        <button class="key func" onclick="appendVal('atan(')">tan⁻¹</button>
+        <button class="key func" onclick="appendVal('^2')">x²</button>
+        <button class="key func" onclick="appendVal('^')">xʸ</button>
+        <button class="key op" onclick="appendVal('−')">−</button>
+
+        <button class="key func" onclick="appendVal('tanh(')">tanh</button>
+        <button class="key func" onclick="appendVal('sqrt(')">√</button>
+        <button class="key func" onclick="appendVal('exp(')">eˣ</button>
+        <button class="key func" onclick="appendVal('10^(')">10ˣ</button>
+        <button class="key op" onclick="appendVal('+')">+</button>
+
+        <button class="key func" onclick="appendVal('abs(')">abs</button>
+        <button class="key func" onclick="appendVal('!')">n!</button>
+        <button class="key func" onclick="appendVal('%')">%</button>
+        <button class="key func" onclick="appendVal('π')">π</button>
+        <button class="key func" onclick="appendVal('e')">e</button>
+
+        <button class="key equal" onclick="evaluateCalc()">=</button>
+      </div>
+    </div>
+
+    <!-- 2. GRAPHING PANEL -->
+    <div id="panel-graph" class="panel">
+      <div class="presets">
+        <span class="presets-label">Presets:</span>
+        <button class="chip" onclick="setGraphPreset('exp(-0.2*x) * sin(3*x)', -5, 10)">Damped Wave</button>
+        <button class="chip" onclick="setGraphPreset('sin(x) + cos(2*x)', -10, 10)">Wave Interference</button>
+        <button class="chip" onclick="setGraphPreset('(x^2 - 4) / (x - 1)', -8, 8)">Rational Asymptote</button>
+        <button class="chip" onclick="setGraphPreset('x^3 - 3*x', -3, 3)">Cubic Curve</button>
+      </div>
+      <div class="form-row">
+        <input id="graph-expr" class="mono" type="text" value="exp(-0.2*x) * sin(3*x)" placeholder="e.g. sin(x), x^2 - 4" />
+        <input id="graph-xmin" class="mono" type="number" value="-5" style="max-width: 110px;" title="X Min" />
+        <input id="graph-xmax" class="mono" type="number" value="10" style="max-width: 110px;" title="X Max" />
+        <button class="action-btn" onclick="plotGraph()">Plot</button>
+      </div>
+      <div id="graph-plot" class="plot-box"></div>
+    </div>
+
+    <!-- 3. COMPLEX / PHASOR PANEL -->
+    <div id="panel-complex" class="panel">
+      <div class="presets">
+        <span class="presets-label">Presets:</span>
+        <button class="chip" onclick="setComplexPreset('3 + 4i')">3 + 4i (3-4-5)</button>
+        <button class="chip" onclick="setComplexPreset('-4 + 4i')">−4 + 4i (135°)</button>
+        <button class="chip" onclick="setComplexPreset('2 - 5i')">2 − 5i</button>
+        <button class="chip" onclick="setComplexPreset('(1 + 2i) * (3 - i)')">(1+2i)(3−i)</button>
+      </div>
+      <div class="form-row">
+        <input id="complex-expr" class="mono" type="text" value="3 + 4i" placeholder="e.g. 3 + 4i, -4 + 4i" />
+        <button class="action-btn" onclick="analyzeComplex()">Analyze & Plot</button>
+      </div>
+      <div class="cards-grid">
+        <div class="info-card"><span>Rectangular</span><strong id="cx-rect" class="mono">—</strong></div>
+        <div class="info-card"><span>Magnitude |z|</span><strong id="cx-mag" class="mono">—</strong></div>
+        <div class="info-card"><span>Phase ∠θ</span><strong id="cx-phase" class="mono">—</strong></div>
+        <div class="info-card"><span>Polar Form</span><strong id="cx-polar" class="mono">—</strong></div>
+      </div>
+      <div id="phasor-plot" class="plot-box" style="height: 360px;"></div>
+    </div>
+
+    <!-- 4. CALCULUS PANEL -->
+    <div id="panel-calculus" class="panel">
+      <div class="presets">
+        <span class="presets-label">Presets:</span>
+        <button class="chip" onclick="setCalcPreset('diff', 'x^3 * sin(x)')">d/dx (x³ sin x)</button>
+        <button class="chip" onclick="setCalcPreset('integrate', 'x^2 * exp(x)')">∫ x² eˣ dx</button>
+        <button class="chip" onclick="setCalcPreset('def_integrate', 'sin(x)', '0', 'pi')">∫₀^π sin(x) dx</button>
+        <button class="chip" onclick="setCalcPreset('limit', 'sin(x)/x', '', '', '0')">lim x→0 sin(x)/x</button>
+      </div>
+      <div class="form-row">
+        <select id="calc-op" onchange="toggleCalcFields()">
+          <option value="diff">Differentiation (d/dx)</option>
+          <option value="diff2">Second Derivative (d²/dx²)</option>
+          <option value="integrate">Indefinite Integration (∫ dx)</option>
+          <option value="def_integrate">Definite Integration (∫ₐᵇ dx)</option>
+          <option value="limit">Limit (lim x→a)</option>
+        </select>
+        <input id="calc-var" class="mono" type="text" value="x" style="max-width: 80px;" placeholder="Var" />
+      </div>
+      <div class="form-row">
+        <input id="calc-expr" class="mono" type="text" value="x^3 * sin(x)" placeholder="Enter expression, e.g. x^3 + 2*x" />
+        <input id="calc-point" class="mono" type="text" value="0" style="max-width: 110px; display:none;" placeholder="Point" />
+        <input id="calc-lower" class="mono" type="text" value="0" style="max-width: 110px; display:none;" placeholder="Lower" />
+        <input id="calc-upper" class="mono" type="text" value="pi" style="max-width: 110px; display:none;" placeholder="Upper" />
+        <button class="action-btn" onclick="runCalculus()">Calculate</button>
+      </div>
+      <div class="calc-output-wrap">
+        <div class="calc-output-top">
+          <span>Symbolic Result</span>
+          <button class="mini-btn" onclick="copyText(lastCalcRaw)">📋 Copy</button>
+        </div>
+        <div id="calc-math-render" class="calc-math-render">Click Calculate or pick a preset above.</div>
+        <div id="calc-raw-text" class="calc-raw-text mono"></div>
+      </div>
+    </div>
+
+    <!-- Credits Footer -->
+    <footer class="app-footer">
+      <div class="authors">
+        <a class="author-card" href="https://github.com/sidrbhat" target="_blank" rel="noopener noreferrer">
+          <img class="author-avatar" src="https://avatars.githubusercontent.com/u/326030482?v=4" alt="Siddharth Rohith Bhat" />
+          <div class="author-info">
+            <span class="author-role">Creator</span>
+            <span class="author-name">Siddharth Rohith Bhat <span class="author-handle">@sidrbhat</span></span>
+          </div>
+        </a>
+        <a class="author-card" href="https://github.com/Skandesh2008" target="_blank" rel="noopener noreferrer">
+          <img class="author-avatar" src="https://avatars.githubusercontent.com/u/186694240?s=96&v=4" alt="Skandesh S" />
+          <div class="author-info">
+            <span class="author-role">Contributor</span>
+            <span class="author-name">Skandesh S <span class="author-handle">@Skandesh2008</span></span>
+          </div>
+        </a>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://github.com/sidrbhat/Scientific-Calculator" target="_blank" rel="noopener noreferrer">Source Code</a>
+        <span>·</span>
+        <a href="https://github.com/sidrbhat/Scientific-Calculator#readme" target="_blank" rel="noopener noreferrer">Desktop App (Python)</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast">Copied to clipboard!</div>
+
+  <script>
+    /* ---------------- THEMES ---------------- */
+    const THEMES = {
+      Dark: {
+        "--bg": "#12131a", "--surface": "#1c1e2a", "--text": "#f3f4f6", "--muted": "#9ca3af",
+        "--num": "#262938", "--num-hover": "#34384c", "--func": "#1c1f2e", "--func-hover": "#2a2e42",
+        "--op": "#2e2a4a", "--op-hover": "#3f3966", "--accent": "#6366f1", "--accent-hover": "#818cf8",
+        "--accent-text": "#ffffff", "--danger": "#dc2626", "--danger-hover": "#ef4444",
+        "--border": "#32364a", "--glow": "rgba(99, 102, 241, 0.18)"
+      },
+      Light: {
+        "--bg": "#f3f4f6", "--surface": "#ffffff", "--text": "#111827", "--muted": "#6b7280",
+        "--num": "#ffffff", "--num-hover": "#e5e7eb", "--func": "#e5e7eb", "--func-hover": "#d1d5db",
+        "--op": "#dbeafe", "--op-hover": "#bfdbfe", "--accent": "#2563eb", "--accent-hover": "#3b82f6",
+        "--accent-text": "#ffffff", "--danger": "#ef4444", "--danger-hover": "#f87171",
+        "--border": "#d1d5db", "--glow": "rgba(37, 99, 235, 0.12)"
+      },
+      Dracula: {
+        "--bg": "#282a36", "--surface": "#1e1f29", "--text": "#f8f8f2", "--muted": "#6272a4",
+        "--num": "#44475a", "--num-hover": "#53576e", "--func": "#343746", "--func-hover": "#44475a",
+        "--op": "#4d3a66", "--op-hover": "#624885", "--accent": "#bd93f9", "--accent-hover": "#caa9fa",
+        "--accent-text": "#1e1f29", "--danger": "#ff5555", "--danger-hover": "#ff6e6e",
+        "--border": "#6272a4", "--glow": "rgba(189, 147, 249, 0.18)"
+      },
+      Nord: {
+        "--bg": "#2e3440", "--surface": "#242933", "--text": "#eceff4", "--muted": "#88c0d0",
+        "--num": "#3b4252", "--num-hover": "#434c5e", "--func": "#333947", "--func-hover": "#434c5e",
+        "--op": "#4c566a", "--op-hover": "#5e6a82", "--accent": "#88c0d0", "--accent-hover": "#8fbcbb",
+        "--accent-text": "#2e3440", "--danger": "#bf616a", "--danger-hover": "#d08770",
+        "--border": "#4c566a", "--glow": "rgba(136, 192, 208, 0.16)"
+      },
+      Cyberpunk: {
+        "--bg": "#0b0c15", "--surface": "#141626", "--text": "#00f0ff", "--muted": "#ff2a85",
+        "--num": "#1a1d33", "--num-hover": "#252a4a", "--func": "#121424", "--func-hover": "#1e223d",
+        "--op": "#2d163b", "--op-hover": "#432059", "--accent": "#ff2a85", "--accent-hover": "#ff529c",
+        "--accent-text": "#ffffff", "--danger": "#ff003c", "--danger-hover": "#ff3366",
+        "--border": "#00f0ff", "--glow": "rgba(255, 42, 133, 0.22)"
+      },
+      Ocean: {
+        "--bg": "#071e2d", "--surface": "#0b2a3d", "--text": "#e6f7ff", "--muted": "#7dd3fc",
+        "--num": "#0f3d57", "--num-hover": "#165475", "--func": "#0b3045", "--func-hover": "#124663",
+        "--op": "#155e75", "--op-hover": "#0e7490", "--accent": "#06b6d4", "--accent-hover": "#22d3ee",
+        "--accent-text": "#071e2d", "--danger": "#e11d48", "--danger-hover": "#f43f5e",
+        "--border": "#176487", "--glow": "rgba(6, 182, 212, 0.20)"
+      }
+    };
+
+    function applyTheme(name) {
+      const vars = THEMES[name];
+      if (!vars) return;
+      Object.entries(vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+      try { localStorage.setItem("scicalc-theme", name); } catch (e) {}
+      if (document.getElementById("panel-graph").classList.contains("active")) plotGraph();
+      if (document.getElementById("panel-complex").classList.contains("active")) analyzeComplex();
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("panel-" + tab).classList.add("active");
+      btn.classList.add("active");
+      if (tab === "graph") plotGraph();
+      if (tab === "complex") analyzeComplex();
+    }
+
+    /* ---------------- TOAST & COPY ---------------- */
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+    }
+
+    function copyText(text) {
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Copied to clipboard!"));
+      } else {
+        const tmp = document.createElement("textarea");
+        tmp.value = text;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand("copy");
+        document.body.removeChild(tmp);
+        showToast("Copied to clipboard!");
+      }
+    }
+
+    /* ---------------- CALCULATOR LOGIC & HISTORY ---------------- */
+    const display = document.getElementById("main-display");
+    const historyLine = document.getElementById("history-line");
+    let memory = 0;
+    let calcHistory = [];
+
+    function appendVal(val) {
+      if (display.value === "0" || display.value.startsWith("Error")) {
+        display.value = val === "." ? "0." : val;
+      } else {
+        display.value += val;
+      }
+    }
+
+    function clearDisplay() { display.value = "0"; }
+
+    function backspace() {
+      if (display.value.length <= 1 || display.value.startsWith("Error")) display.value = "0";
+      else display.value = display.value.slice(0, -1);
+    }
+
+    function toggleHistory() {
+      const drawer = document.getElementById("history-drawer");
+      const btn = document.getElementById("history-toggle-btn");
+      drawer.classList.toggle("open");
+      btn.classList.toggle("active");
+    }
+
+    function renderHistory() {
+      const list = document.getElementById("history-list");
+      if (!calcHistory.length) {
+        list.innerHTML = '<li class="history-empty">No calculations yet.</li>';
+        return;
+      }
+      list.innerHTML = "";
+      calcHistory.slice().reverse().forEach(item => {
+        const li = document.createElement("li");
+        li.className = "history-item mono";
+        li.innerHTML = `<span class="h-expr">${item.expr} =</span><span class="h-res">${item.result}</span>`;
+        li.onclick = () => {
+          display.value = item.result;
+          historyLine.textContent = `${item.expr} =`;
+        };
+        list.appendChild(li);
+      });
+    }
+
+    function clearHistory() {
+      calcHistory = [];
+      renderHistory();
+      showToast("History cleared");
+    }
+
+    function evaluateCalc() {
+      const raw = display.value;
+      if (!raw || raw === "0" || raw.startsWith("Error")) return;
+      if (typeof math === "undefined") {
+        display.value = "Error: Math library loading...";
+        return;
+      }
+      try {
+        const mode = document.getElementById("angle-mode").value;
+        let expr = raw
+          .replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
+          .replace(/π/g, "pi").replace(/ln\(/g, "log(");
+
+        const scope = mode === "DEG" ? {
+          sin: x => Math.sin(x * Math.PI / 180),
+          cos: x => Math.cos(x * Math.PI / 180),
+          tan: x => Math.tan(x * Math.PI / 180),
+          asin: x => Math.asin(x) * 180 / Math.PI,
+          acos: x => Math.acos(x) * 180 / Math.PI,
+          atan: x => Math.atan(x) * 180 / Math.PI
+        } : {};
+
+        const res = math.evaluate(expr, scope);
+        const formatted = typeof res === "number"
+          ? (Math.abs(res) < 1e-12 ? "0" : Number(res.toPrecision(12)).toString())
+          : res.toString();
+
+        historyLine.textContent = `${raw} =`;
+        display.value = formatted;
+        calcHistory.push({ expr: raw, result: formatted });
+        if (calcHistory.length > 25) calcHistory.shift();
+        renderHistory();
+      } catch (e) {
+        display.value = "Error: Invalid expression";
+      }
+    }
+
+    // Memory
+    const getNum = () => parseFloat(display.value) || 0;
+    const memClear = () => { memory = 0; showToast("Memory cleared"); };
+    const memRecall = () => { display.value = String(memory); };
+    const memAdd = () => { memory += getNum(); showToast(`Memory: ${memory}`); };
+    const memSub = () => { memory -= getNum(); showToast(`Memory: ${memory}`); };
+    const memStore = () => { memory = getNum(); showToast(`Stored ${memory}`); };
+
+    // Keyboard Support
+    document.addEventListener("keydown", e => {
+      if (!document.getElementById("panel-calc").classList.contains("active")) return;
+      if (e.key === "Enter") { e.preventDefault(); evaluateCalc(); }
+      else if (e.key === "Backspace") backspace();
+      else if (e.key === "Escape") clearDisplay();
+      else if ("0123456789.+-*/()^%!".includes(e.key)) {
+        const map = { "*": "×", "/": "÷", "-": "−" };
+        appendVal(map[e.key] || e.key);
+      }
+    });
+
+    /* ---------------- 2D GRAPHING ---------------- */
+    function setGraphPreset(expr, xmin, xmax) {
+      document.getElementById("graph-expr").value = expr;
+      document.getElementById("graph-xmin").value = xmin;
+      document.getElementById("graph-xmax").value = xmax;
+      plotGraph();
+    }
+
+    function plotGraph() {
+      if (typeof math === "undefined" || typeof Plotly === "undefined") return;
+      const exprStr = document.getElementById("graph-expr").value
+        .replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
+        .replace(/π/g, "pi").replace(/ln\(/g, "log(");
+      const xMin = parseFloat(document.getElementById("graph-xmin").value);
+      const xMax = parseFloat(document.getElementById("graph-xmax").value);
+      if (xMin >= xMax) return;
+
+      const styles = getComputedStyle(document.documentElement);
+      const accent = styles.getPropertyValue("--accent").trim();
+      const text = styles.getPropertyValue("--text").trim();
+      const grid = styles.getPropertyValue("--border").trim();
+
+      try {
+        const compiled = math.compile(exprStr);
+        const xs = [], ys = [];
+        const step = (xMax - xMin) / 800;
+        for (let x = xMin; x <= xMax; x += step) {
+          xs.push(x);
+          const y = compiled.evaluate({ x });
+          ys.push(typeof y === "number" && isFinite(y) ? y : null);
+        }
+
+        Plotly.newPlot("graph-plot", [{
+          x: xs, y: ys, mode: "lines", line: { color: accent, width: 3 }, name: `y = ${exprStr}`
+        }], {
+          paper_bgcolor: "transparent", plot_bgcolor: "transparent",
+          font: { color: text, family: "Inter, sans-serif" }, margin: { t: 30, r: 20, b: 40, l: 50 },
+          xaxis: { gridcolor: grid, zerolinecolor: text },
+          yaxis: { gridcolor: grid, zerolinecolor: text }
+        }, { responsive: true });
+      } catch (e) {
+        alert("Invalid function: " + e.message);
+      }
+    }
+
+    /* ---------------- COMPLEX & PHASOR ---------------- */
+    function setComplexPreset(expr) {
+      document.getElementById("complex-expr").value = expr;
+      analyzeComplex();
+    }
+
+    function analyzeComplex() {
+      if (typeof math === "undefined" || typeof Plotly === "undefined") return;
+      const raw = document.getElementById("complex-expr").value
+        .replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/π/g, "pi");
+      const styles = getComputedStyle(document.documentElement);
+      const accent = styles.getPropertyValue("--accent").trim();
+      const text = styles.getPropertyValue("--text").trim();
+      const grid = styles.getPropertyValue("--border").trim();
+
+      try {
+        const z = math.complex(math.evaluate(raw));
+        const re = Number(z.re.toPrecision(8));
+        const im = Number(z.im.toPrecision(8));
+        const mag = Number(Math.hypot(re, im).toPrecision(8));
+        const deg = Number((Math.atan2(im, re) * 180 / Math.PI).toPrecision(6));
+
+        document.getElementById("cx-rect").textContent = `${re} ${im >= 0 ? "+" : "−"} ${Math.abs(im)}i`;
+        document.getElementById("cx-mag").textContent = mag;
+        document.getElementById("cx-phase").textContent = `${deg}°`;
+        document.getElementById("cx-polar").textContent = `${mag} ∠ ${deg}°`;
+
+        const lim = Math.max(Math.abs(re), Math.abs(im), 1) * 1.3;
+        Plotly.newPlot("phasor-plot", [
+          { x: [0, re], y: [0, im], mode: "lines+markers", line: { color: accent, width: 4 }, marker: { size: 10 }, name: "Phasor z" },
+          { x: [re, re, 0], y: [0, im, im], mode: "lines", line: { color: text, dash: "dot", width: 1 }, showlegend: false }
+        ], {
+          paper_bgcolor: "transparent", plot_bgcolor: "transparent",
+          font: { color: text, family: "Inter, sans-serif" },
+          margin: { t: 20, r: 20, b: 40, l: 50 },
+          xaxis: { range: [-lim, lim], title: "Real", gridcolor: grid, zerolinecolor: text },
+          yaxis: { range: [-lim, lim], title: "Imaginary", gridcolor: grid, zerolinecolor: text, scaleanchor: "x" }
+        }, { responsive: true });
+      } catch (e) {
+        alert("Invalid complex expression: " + e.message);
+      }
+    }
+
+    /* ---------------- CALCULUS + KATEX ---------------- */
+    let lastCalcRaw = "";
+
+    function toggleCalcFields() {
+      const op = document.getElementById("calc-op").value;
+      document.getElementById("calc-point").style.display = op === "limit" ? "block" : "none";
+      document.getElementById("calc-lower").style.display = op === "def_integrate" ? "block" : "none";
+      document.getElementById("calc-upper").style.display = op === "def_integrate" ? "block" : "none";
+    }
+
+    function setCalcPreset(op, expr, lower = "", upper = "", point = "") {
+      document.getElementById("calc-op").value = op;
+      document.getElementById("calc-expr").value = expr;
+      if (lower) document.getElementById("calc-lower").value = lower;
+      if (upper) document.getElementById("calc-upper").value = upper;
+      if (point !== "") document.getElementById("calc-point").value = point;
+      toggleCalcFields();
+      runCalculus();
+    }
+
+    function runCalculus() {
+      const renderBox = document.getElementById("calc-math-render");
+      const rawBox = document.getElementById("calc-raw-text");
+      if (typeof nerdamer === "undefined") {
+        renderBox.textContent = "Error: Calculus library loading...";
+        return;
+      }
+      const op = document.getElementById("calc-op").value;
+      const expr = document.getElementById("calc-expr").value;
+      const v = document.getElementById("calc-var").value || "x";
+
+      try {
+        let obj, rawStr, texStr;
+        if (op === "diff") {
+          obj = nerdamer.diff(expr, v);
+          rawStr = obj.toString();
+          texStr = obj.toTeX();
+        } else if (op === "diff2") {
+          obj = nerdamer.diff(expr, v, 2);
+          rawStr = obj.toString();
+          texStr = obj.toTeX();
+        } else if (op === "integrate") {
+          obj = nerdamer.integrate(expr, v);
+          rawStr = obj.toString() + " + C";
+          texStr = obj.toTeX() + " + C";
+        } else if (op === "def_integrate") {
+          const a = document.getElementById("calc-lower").value;
+          const b = document.getElementById("calc-upper").value;
+          obj = nerdamer(`defint(${expr}, ${a}, ${b}, ${v})`).evaluate();
+          rawStr = obj.text();
+          texStr = obj.toTeX();
+        } else if (op === "limit") {
+          const pt = document.getElementById("calc-point").value;
+          obj = nerdamer.limit(expr, v, pt);
+          rawStr = obj.toString();
+          texStr = obj.toTeX();
+        }
+
+        lastCalcRaw = rawStr;
+        rawBox.textContent = `Plain text: ${rawStr}`;
+
+        if (typeof katex !== "undefined") {
+          katex.render(texStr, renderBox, { throwOnError: false, displayMode: true });
+        } else {
+          renderBox.textContent = rawStr;
+        }
+      } catch (e) {
+        lastCalcRaw = "";
+        renderBox.textContent = "Error: " + e.message;
+        rawBox.textContent = "";
+      }
+    }
+
+    /* ---------------- RESTORE SAVED THEME ---------------- */
+    try {
+      const savedTheme = localStorage.getItem("scicalc-theme");
+      if (savedTheme && THEMES[savedTheme]) {
+        document.getElementById("theme-select").value = savedTheme;
+        applyTheme(savedTheme);
+      }
+    } catch (e) {}
+  </script>
+</body>
+</html>
